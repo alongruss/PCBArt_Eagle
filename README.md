@@ -4,7 +4,9 @@ Turn an image into a manufacturable 2-layer PCB. Each brightness band of the
 image becomes a stack of PCB layers (copper, solder mask openings and
 silkscreen on either side), so the finished board shows the picture.
 
-It runs in the browser: no install and no build step. It exports:
+It runs in the browser: no install and no build step. **Try it: https://alongruss.github.io/PCBArt_Eagle/**
+
+It exports:
 
 - **Gerber X2** (`.zip`): what every PCB fab accepts (JLCPCB, PCBWay, OSH Park, Seeed…)
 - **KiCad** (`.kicad_pcb`, KiCad 8 format, opens in KiCad 8 and later), to merge the art into a real design
