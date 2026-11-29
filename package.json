@@ -1,0 +1,12 @@
+{
+  "name": "pcbart",
+  "version": "0.3.0",
+  "private": true,
+  "description": "Turn images into manufacturable PCB art: Gerber, KiCad and Eagle export with a 3D preview.",
+  "type": "module",
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test \"test/*.test.mjs\""
+  },
+  "license": "GPL-3.0"
+}

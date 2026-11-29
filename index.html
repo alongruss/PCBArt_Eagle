@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PCBArt</title>
+  <meta name="description" content="Turn an image into a manufacturable PCB: tones become stacks of copper, solder mask and silkscreen. Exports Gerber, KiCad and Eagle.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231e5b2c'/%3E%3Crect x='7' y='7' width='8' height='8' fill='%23dcb46a'/%3E%3Crect x='17' y='17' width='8' height='8' fill='%23f2f2ec'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <span class="name">PCBArt</span>
+      <span class="ver" id="version"></span>
+    </div>
+    <div class="actions">
+      <label class="btn" title="Open an image (or drop / paste one anywhere)">
+        <input type="file" id="file" accept="image/*" hidden>Open image
+      </label>
+      <button class="btn ghost" id="demo">Demo</button>
+    </div>
+    <div class="actions exports" aria-label="Export">
+      <span class="hint">Export</span>
+      <button class="btn primary" id="exp-gerber" disabled title="Zip of Gerber X2 files for any PCB fab">Gerber .zip</button>
+      <button class="btn" id="exp-kicad" disabled title="KiCad 8+ board file">KiCad</button>
+      <button class="btn" id="exp-eagle" disabled title="Legacy Eagle board (Fusion, KiCad and Altium import it)">Eagle .brd</button>
+      <button class="btn ghost" id="exp-png" disabled title="Each layer as PNG, plus previews">PNGs</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="controls" aria-label="Settings">
+      <section class="group">
+        <h2>Image</h2>
+        <div class="row check"><label><input type="checkbox" id="invert"> Invert</label>
+          <label><input type="checkbox" id="dither"> Dither (Floyd–Steinberg)</label></div>
+        <div class="row">
+          <label for="gamma">Gamma</label>
+          <input type="range" id="gamma" min="0.3" max="3" step="0.05">
+          <output id="gamma-out" class="num"></output>
+        </div>
+      </section>
+
+      <section class="group">
+        <h2>Board</h2>
+        <div class="grid2">
+          <label>Width (mm)<input type="number" id="width" min="10" max="500" step="1"></label>
+          <label>Grid (px across)<input type="number" id="grid" min="50" max="2000" step="10"></label>
+          <label>Margin (mm)<input type="number" id="margin" min="0" max="20" step="0.1"></label>
+          <label>Thickness
+            <select id="thickness">
+              <option value="0.8">0.8 mm</option><option value="1.0">1.0 mm</option>
+              <option value="1.2">1.2 mm</option><option value="1.6">1.6 mm</option><option value="2.0">2.0 mm</option>
+            </select>
+          </label>
+        </div>
+        <p class="readout" id="board-readout"></p>
+      </section>
+
+      <section class="group">
+        <div class="group-head">
+          <h2>Tones <span class="sub">darkest first</span></h2>
+          <select id="preset" aria-label="Tone preset"></select>
+        </div>
+        <p class="legend">Each row is a brightness band. Pick the layers drawn for it; <b>Mask</b> means a mask <b>opening</b>.</p>
+        <ol class="tones" id="tones"></ol>
+        <div class="row buttons">
+          <button class="btn small" id="tone-add">+ Tone</button>
+          <button class="btn small" id="tone-remove">− Tone</button>
+          <button class="btn small ghost" id="th-even" title="Evenly spaced thresholds">Even</button>
+          <button class="btn small ghost" id="th-equalize" title="Thresholds from the image histogram">Equalize</button>
+          <button class="btn small ghost" id="tone-sort" title="Reorder rows by predicted brightness for the current preview settings">Sort by brightness</button>
+        </div>
+      </section>
+
+      <section class="group">
+        <h2>Manufacturing</h2>
+        <div class="row check"><label><input type="checkbox" id="enforce"> Enforce minimum features</label></div>
+        <div class="grid3">
+          <label>Copper (mm)<input type="number" id="min-cu" min="0" max="2" step="0.01"></label>
+          <label>Mask (mm)<input type="number" id="min-mask" min="0" max="2" step="0.01"></label>
+          <label>Silk (mm)<input type="number" id="min-silk" min="0" max="2" step="0.01"></label>
+        </div>
+        <div class="row check"><label><input type="checkbox" id="clip-silk"> Clip silk from mask openings</label></div>
+        <ul class="warnings" id="warnings" aria-live="polite"></ul>
+      </section>
+    </aside>
+
+    <section class="viewer" aria-label="3D preview">
+      <div id="three" class="three"></div>
+      <div class="view-bar">
+        <div class="seg" role="radiogroup" aria-label="Lighting">
+          <button role="radio" data-mode="front">Front-lit</button>
+          <button role="radio" data-mode="backlit">Backlit</button>
+        </div>
+        <label>Mask <select id="mask"></select></label>
+        <label>Finish <select id="finish"></select></label>
+        <label class="light">Light <input type="range" id="light" min="5" max="90" step="1"></label>
+        <button class="btn small" id="flip">Flip</button>
+        <button class="btn small ghost" id="reset-view">Reset view</button>
+      </div>
+      <div class="side-tag" id="side-tag">Top</div>
+      <div class="empty" id="empty">
+        <p><strong>Drop an image</strong> anywhere, paste one, or use <em>Open image</em>.</p>
+      </div>
+    </section>
+
+    <section class="strip" aria-label="Layers">
+      <figure><canvas id="c-source"></canvas><figcaption>Source</figcaption></figure>
+      <figure><canvas id="c-result"></canvas><figcaption>Result (2D)</figcaption></figure>
+      <div class="layer-thumbs" id="layer-thumbs"></div>
+    </section>
+  </main>
+
+  <footer class="statusbar">
+    <span id="status">Ready.</span>
+    <span id="stats" class="stats"></span>
+  </footer>
+
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
