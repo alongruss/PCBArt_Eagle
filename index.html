@@ -118,16 +118,18 @@
 
     <section class="viewer" aria-label="3D preview of the board">
       <div id="three" class="three"></div>
-      <div class="view-bar">
+      <div class="view-bar" role="group" aria-labelledby="vb-title">
+        <span class="vb-title" id="vb-title">Preview</span>
         <div class="seg" role="radiogroup" aria-label="Lighting">
-          <button role="radio" data-mode="front">Front-lit</button>
-          <button role="radio" data-mode="backlit">Backlit</button>
+          <button type="button" role="radio" data-mode="front">Lit from front</button>
+          <button type="button" role="radio" data-mode="backlit">Lit from behind</button>
         </div>
-        <label>Mask <select id="mask"></select></label>
-        <label>Finish <select id="finish"></select></label>
+        <label title="Preview only — choose mask colour and finish on the fab’s order form">Mask <select id="mask" aria-describedby="vb-note"></select></label>
+        <label title="Preview only — choose mask colour and finish on the fab’s order form">Finish <select id="finish" aria-describedby="vb-note"></select></label>
         <label class="light">Light <input type="range" id="light" min="5" max="90" step="1"></label>
-        <button class="btn small" id="flip">Flip</button>
-        <button class="btn small ghost" id="reset-view">Reset view</button>
+        <button class="btn small" id="flip" type="button">Flip</button>
+        <button class="btn small ghost" id="reset-view" type="button">Reset view</button>
+        <p class="vb-note" id="vb-note">Mask and finish are preview only — pick them on the fab’s order form.</p>
       </div>
       <div class="side-tag" id="side-tag">Top</div>
       <div class="empty" id="empty">

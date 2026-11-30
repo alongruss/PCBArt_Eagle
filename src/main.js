@@ -86,6 +86,9 @@ function setStatus(msg, kind = '') {
 
 const worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
 let gen = 0, busy = false, pending = false, inflight = null;
+// Only announce "Processing…" when a run is noticeably slow, so quick edits don't make the status flicker.
+const PROCESSING_DELAY_MS = 400;
+let processingTimer = 0;
 
 function schedule() {
   pending = true;
@@ -109,17 +112,19 @@ function dispatch() {
       minCopperMm: p.minCopperMm, minMaskMm: p.minMaskMm, minSilkMm: p.minSilkMm, clipSilk: p.clipSilk,
     },
   });
-  setStatus('Processing…');
+  clearTimeout(processingTimer);
+  processingTimer = setTimeout(() => setStatus('Processing…'), PROCESSING_DELAY_MS);
 }
 
 worker.onmessage = (e) => {
   busy = false;
+  clearTimeout(processingTimer);
   const r = e.data;
   if (!r.ok) setStatus(`Processing failed: ${r.error.split('\n')[0]}`, 'error');
   else if (inflight && r.gen === inflight.gen) onResult({ ...r, meta: inflight.meta });
   if (pending) dispatch();
 };
-worker.onerror = (e) => { busy = false; setStatus(`Worker error: ${e.message}`, 'error'); };
+worker.onerror = (e) => { busy = false; clearTimeout(processingTimer); setStatus(`Worker error: ${e.message}`, 'error'); };
 
 // ---------------------------------------------------------------- image input
 
@@ -437,7 +442,11 @@ function applyPreset(key) {
 
 function setView(patch) {
   Object.assign(state.view, patch);
-  document.querySelectorAll('.seg button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === state.view.mode)));
+  document.querySelectorAll('.seg button').forEach((b) => {
+    const on = b.dataset.mode === state.view.mode;
+    b.setAttribute('aria-checked', String(on));
+    b.tabIndex = on ? 0 : -1; // roving tabindex: the group is one Tab stop
+  });
   $('mask').value = state.view.mask;
   $('finish').value = state.view.finish;
   $('light').value = state.view.light;
@@ -617,7 +626,17 @@ function init() {
 
   $('mask').innerHTML = Object.entries(MASKS).map(([k, m]) => `<option value="${k}">${m.label}</option>`).join('');
   $('finish').innerHTML = Object.entries(FINISHES).map(([k, f]) => `<option value="${k}">${f.label}</option>`).join('');
-  document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => setView({ mode: b.dataset.mode })));
+  const modeButtons = [...document.querySelectorAll('.seg button')];
+  modeButtons.forEach((b) => b.addEventListener('click', () => setView({ mode: b.dataset.mode })));
+  document.querySelector('.seg').addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const i = modeButtons.findIndex((b) => b.dataset.mode === state.view.mode);
+    const next = modeButtons[(i + step + modeButtons.length) % modeButtons.length];
+    setView({ mode: next.dataset.mode });
+    next.focus();
+  });
   $('mask').addEventListener('change', () => setView({ mask: $('mask').value }));
   $('finish').addEventListener('change', () => setView({ finish: $('finish').value }));
   $('light').addEventListener('input', () => setView({ light: Number($('light').value) }));
@@ -645,6 +664,12 @@ function init() {
     const item = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith('image/'));
     if (item) loadFile(item.getAsFile());
   });
+
+  // expose the status bar height so the narrow layout can keep focused controls above it
+  const bar = document.querySelector('.statusbar');
+  const syncBar = () => document.documentElement.style.setProperty('--statusbar-h', `${Math.ceil(bar.getBoundingClientRect().height)}px`);
+  if ('ResizeObserver' in window) new ResizeObserver(syncBar).observe(bar);
+  syncBar();
 
   updateReadout();
   demoImage().then((bm) => { if (!state.image) setImage(bm, 'demo'); });
