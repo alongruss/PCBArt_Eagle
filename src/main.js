@@ -578,6 +578,7 @@ function init() {
   $('reset-view').addEventListener('click', () => preview.resetCamera());
   setView({});
 
+  $('open').addEventListener('click', () => $('file').click());
   $('file').addEventListener('change', (e) => { loadFile(e.target.files[0]); e.target.value = ''; });
   $('demo').addEventListener('click', async () => { setImage(await demoImage(), 'demo'); setStatus('Loaded demo image.'); });
   $('exp-gerber').addEventListener('click', exportGerber);

@@ -20,39 +20,69 @@
   <header class="topbar">
     <div class="brand">
       <span class="logo" aria-hidden="true"></span>
-      <span class="name">PCBArt</span>
+      <h1 class="name">PCBArt</h1>
       <span class="ver" id="version"></span>
     </div>
-    <div class="actions">
-      <label class="btn" title="Open an image (or drop / paste one anywhere)">
-        <input type="file" id="file" accept="image/*" hidden>Open image
-      </label>
-      <button class="btn ghost" id="demo">Demo</button>
-    </div>
-    <div class="actions exports" aria-label="Export">
-      <span class="hint">Export</span>
-      <button class="btn primary" id="exp-gerber" disabled title="Zip of Gerber X2 files for any PCB fab">Gerber .zip</button>
-      <button class="btn" id="exp-kicad" disabled title="KiCad 8+ board file">KiCad</button>
-      <button class="btn" id="exp-eagle" disabled title="Legacy Eagle board (Fusion, KiCad and Altium import it)">Eagle .brd</button>
-      <button class="btn ghost" id="exp-png" disabled title="Each layer as PNG, plus previews">PNGs</button>
-    </div>
+    <p class="tagline">Turn a picture into a real circuit board.</p>
+    <nav class="flow" aria-label="Steps">
+      <ol>
+        <li><a href="#step-image"><span class="step-num" aria-hidden="true">1</span>Image</a></li>
+        <li><a href="#step-tones"><span class="step-num" aria-hidden="true">2</span>Tones</a></li>
+        <li><a href="#step-board"><span class="step-num" aria-hidden="true">3</span>Board &amp; export</a></li>
+      </ol>
+    </nav>
   </header>
 
   <main class="layout">
-    <aside class="controls" aria-label="Settings">
-      <section class="group">
-        <h2>Image</h2>
+    <aside class="controls" id="steps" aria-label="Settings">
+      <section class="group step" id="step-image">
+        <h2 id="h-image"><span class="step-num" aria-hidden="true">1</span>Image</h2>
+        <p class="step-lede">Start from any picture. Dark and light areas become different board finishes.</p>
+        <div class="row buttons start">
+          <button class="btn primary" id="open" type="button">Open image…</button>
+          <button class="btn" id="demo" type="button">Use demo</button>
+          <input type="file" id="file" accept="image/*" hidden>
+        </div>
+        <p class="hint">or drop / paste an image anywhere on the page</p>
         <div class="row check"><label><input type="checkbox" id="invert"> Invert</label>
           <label><input type="checkbox" id="dither"> Dither (Floyd–Steinberg)</label></div>
         <div class="row">
           <label for="gamma">Gamma</label>
           <input type="range" id="gamma" min="0.3" max="3" step="0.05">
-          <output id="gamma-out" class="num"></output>
+          <output id="gamma-out" class="num" for="gamma"></output>
         </div>
       </section>
 
-      <section class="group">
-        <h2>Board</h2>
+      <section class="group step" id="step-tones">
+        <div class="group-head">
+          <h2 id="h-tones"><span class="step-num" aria-hidden="true">2</span>Tones <span class="sub">darkest first</span></h2>
+          <select id="preset" aria-label="Tone preset"></select>
+        </div>
+        <p class="legend">Each row is a brightness band. Pick the layers drawn for it; <b>Mask</b> means a mask <b>opening</b>.</p>
+        <ol class="tones" id="tones"></ol>
+        <div class="row buttons">
+          <button class="btn small" id="tone-add">+ Tone</button>
+          <button class="btn small" id="tone-remove">− Tone</button>
+          <button class="btn small ghost" id="th-even" title="Evenly spaced thresholds">Even</button>
+          <button class="btn small ghost" id="th-equalize" title="Thresholds from the image histogram">Equalize</button>
+          <button class="btn small ghost" id="tone-sort" title="Reorder rows by predicted brightness for the current preview settings">Sort by brightness</button>
+        </div>
+
+        <div class="subgroup" role="group" aria-labelledby="h-mfg">
+          <h3 id="h-mfg">Manufacturing limits</h3>
+          <div class="row check"><label><input type="checkbox" id="enforce"> Enforce minimum features</label></div>
+          <div class="grid3">
+            <label>Copper (mm)<input type="number" id="min-cu" min="0" max="2" step="0.01"></label>
+            <label>Mask (mm)<input type="number" id="min-mask" min="0" max="2" step="0.01"></label>
+            <label>Silk (mm)<input type="number" id="min-silk" min="0" max="2" step="0.01"></label>
+          </div>
+          <div class="row check"><label><input type="checkbox" id="clip-silk"> Clip silk from mask openings</label></div>
+        </div>
+        <ul class="warnings" id="warnings" aria-live="polite" aria-label="Manufacturing notes"></ul>
+      </section>
+
+      <section class="group step" id="step-board">
+        <h2 id="h-board"><span class="step-num" aria-hidden="true">3</span>Board &amp; export</h2>
         <div class="grid2">
           <label>Width (mm)<input type="number" id="width" min="10" max="500" step="1"></label>
           <label>Grid (px across)<input type="number" id="grid" min="50" max="2000" step="10"></label>
@@ -67,36 +97,20 @@
         <p class="readout" id="board-readout"></p>
       </section>
 
-      <section class="group">
-        <div class="group-head">
-          <h2>Tones <span class="sub">darkest first</span></h2>
-          <select id="preset" aria-label="Tone preset"></select>
+      <div class="export-dock" role="group" aria-labelledby="h-export">
+        <h3 id="h-export" class="visually-hidden">Export</h3>
+        <button class="btn primary wide" id="exp-gerber" disabled aria-describedby="gerber-note">Download Gerber .zip</button>
+        <p class="hint" id="gerber-note">Upload this zip to any PCB fab to order the board.</p>
+        <div class="other-exports">
+          <span class="hint">Other formats</span>
+          <button class="btn small" id="exp-kicad" disabled title="KiCad 8+ board file">KiCad</button>
+          <button class="btn small" id="exp-eagle" disabled title="Legacy Eagle board (Fusion, KiCad and Altium import it)">Eagle .brd</button>
+          <button class="btn small ghost" id="exp-png" disabled title="Each layer as PNG, plus previews">PNG layers</button>
         </div>
-        <p class="legend">Each row is a brightness band. Pick the layers drawn for it; <b>Mask</b> means a mask <b>opening</b>.</p>
-        <ol class="tones" id="tones"></ol>
-        <div class="row buttons">
-          <button class="btn small" id="tone-add">+ Tone</button>
-          <button class="btn small" id="tone-remove">− Tone</button>
-          <button class="btn small ghost" id="th-even" title="Evenly spaced thresholds">Even</button>
-          <button class="btn small ghost" id="th-equalize" title="Thresholds from the image histogram">Equalize</button>
-          <button class="btn small ghost" id="tone-sort" title="Reorder rows by predicted brightness for the current preview settings">Sort by brightness</button>
-        </div>
-      </section>
-
-      <section class="group">
-        <h2>Manufacturing</h2>
-        <div class="row check"><label><input type="checkbox" id="enforce"> Enforce minimum features</label></div>
-        <div class="grid3">
-          <label>Copper (mm)<input type="number" id="min-cu" min="0" max="2" step="0.01"></label>
-          <label>Mask (mm)<input type="number" id="min-mask" min="0" max="2" step="0.01"></label>
-          <label>Silk (mm)<input type="number" id="min-silk" min="0" max="2" step="0.01"></label>
-        </div>
-        <div class="row check"><label><input type="checkbox" id="clip-silk"> Clip silk from mask openings</label></div>
-        <ul class="warnings" id="warnings" aria-live="polite"></ul>
-      </section>
+      </div>
     </aside>
 
-    <section class="viewer" aria-label="3D preview">
+    <section class="viewer" aria-label="3D preview of the board">
       <div id="three" class="three"></div>
       <div class="view-bar">
         <div class="seg" role="radiogroup" aria-label="Lighting">
@@ -111,7 +125,7 @@
       </div>
       <div class="side-tag" id="side-tag">Top</div>
       <div class="empty" id="empty">
-        <p><strong>Drop an image</strong> anywhere, paste one, or use <em>Open image</em>.</p>
+        <p><strong>No image yet.</strong> Use <em>Open image</em>, or drop / paste one anywhere.</p>
       </div>
     </section>
 
@@ -123,7 +137,7 @@
   </main>
 
   <footer class="statusbar">
-    <span id="status">Ready.</span>
+    <span id="status" role="status" aria-live="polite">Loading demo image…</span>
     <span id="stats" class="stats"></span>
   </footer>
 
