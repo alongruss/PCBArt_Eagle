@@ -295,6 +295,49 @@ function renderWarnings(r) {
 
 // ---------------------------------------------------------------- tone table
 
+// The matrix groups layers by board side; each side reads Copper · Mask hole · Ink.
+const KINDS = {
+  cu: { word: 'Copper', hint: 'shiny metal' },
+  mask: { word: 'Mask hole', hint: 'the green coating is left off' },
+  silk: { word: 'Ink', hint: 'white silkscreen print' },
+};
+const kindOf = (id) => (id.endsWith('cu') ? 'cu' : id.endsWith('mask') ? 'mask' : 'silk');
+const layerById = (id) => LAYERS.find((l) => l.id === id);
+const SIDES = [
+  { label: 'Top', layers: ['fcu', 'fmask', 'fsilk'].map(layerById) },
+  { label: 'Bottom', layers: ['bcu', 'bmask', 'bsilk'].map(layerById) },
+];
+const CHECK_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.2 8.6l3.1 3.1 6.5-7.4"/></svg>';
+const cellTitle = (l) => `${l.title} (${l.label})`;
+
+function buildToneHead() {
+  const sideHtml = (s, i) => `
+    <span class="side-label s${i}">${s.label}</span>
+    ${s.layers.map((l, j) => `<span class="col-label ${kindOf(l.id)} s${i} c${j}" title="${cellTitle(l)}">${KINDS[kindOf(l.id)].word.replace(' ', '<br>')}</span>`).join('')}`;
+  $('tone-head').innerHTML = `
+    <span class="head-tone" title="Brightness: 0 is black, 255 is white">Tone · brightness</span>
+    ${sideHtml(SIDES[0], 0)}<span class="divider"></span>${sideHtml(SIDES[1], 1)}`;
+}
+
+function toneBand(k) {
+  const th = state.params.thresholds, n = state.params.tones.length;
+  const lo = k === 0 ? 0 : th[k - 1];
+  const hi = k < n - 1 ? th[k] - 1 : 255;
+  return { lo, hi, text: hi < lo ? 'empty' : `${lo}–${hi}` };
+}
+
+function updateBands() {
+  const rows = $('tones').children;
+  state.params.tones.forEach((t, k) => {
+    const row = rows[k];
+    if (!row) return;
+    const b = toneBand(k);
+    row.querySelector('.band').textContent = b.text;
+    const range = row.querySelector('input[type="range"]');
+    if (range) range.setAttribute('aria-valuetext', b.hi < b.lo ? `${range.value}: tone ${k + 1} is empty` : `${range.value}: tone ${k + 1} covers ${b.lo} to ${b.hi}`);
+  });
+}
+
 function renderTones() {
   const p = state.params;
   const ol = $('tones');
@@ -303,36 +346,35 @@ function renderTones() {
   p.tones.forEach((t, k) => {
     const li = document.createElement('li');
     li.className = 'tone';
-    const lo = k === 0 ? 0 : p.thresholds[k - 1];
-    const thHtml = k < n - 1
-      ? `<input type="range" min="1" max="255" step="1" value="${p.thresholds[k]}" aria-label="Upper threshold of tone ${k + 1}"><output class="num">${p.thresholds[k]}</output>`
-      : `<span class="last num">${lo}–255</span>`;
+    const range = k < n - 1
+      ? `<input type="range" class="th" min="1" max="255" step="1" value="${p.thresholds[k]}" aria-label="Tone ${k + 1} upper brightness limit">`
+      : '<span class="th th-end" aria-hidden="true">to white</span>';
+    const cells = SIDES.map((s, i) => s.layers.map((l, j) => {
+      const kind = kindOf(l.id);
+      return `<label class="cell ${kind} s${i} c${j}" title="${cellTitle(l)}"><input type="checkbox" data-bit="${l.bit}" ${t.bits & l.bit ? 'checked' : ''} aria-label="Tone ${k + 1}: ${l.title}">${CHECK_SVG}</label>`;
+    }).join('')).join('<span class="divider" aria-hidden="true"></span>');
     li.innerHTML = `
-      <div class="swatch" title="${bitsLabel(t.bits)}"></div>
-      <div class="tone-mid"><span class="tone-name"></span><div class="tone-th">${thHtml}</div></div>
-      <div class="chips">${LAYERS.map((l) => {
-        const kind = l.id.endsWith('cu') ? 'cu' : l.id.endsWith('mask') ? 'mask' : 'silk';
-        return `<label class="chip ${kind}" title="${l.title}"><input type="checkbox" data-bit="${l.bit}" ${t.bits & l.bit ? 'checked' : ''} aria-label="Tone ${k + 1}: ${l.title}">${l.label}</label>`;
-      }).join('')}</div>`;
+      <span class="swatch"></span>
+      <span class="tone-name"></span>
+      ${range}
+      <span class="band num" title="Brightness band: 0 is black, 255 is white"></span>
+      ${cells}`;
     ol.appendChild(li);
 
-    const range = li.querySelector('input[type="range"]');
-    if (range) {
-      range.addEventListener('input', () => {
+    const slider = li.querySelector('input[type="range"]');
+    if (slider) {
+      slider.addEventListener('input', () => {
         const min = k > 0 ? p.thresholds[k - 1] : 1;
         const max = k < n - 2 ? p.thresholds[k + 1] : 255;
-        const v = clamp(Number(range.value), min, max);
-        range.value = v;
+        const v = clamp(Number(slider.value), min, max);
+        slider.value = v;
         p.thresholds[k] = v;
-        li.querySelector('output').textContent = v;
-        const next = ol.children[k + 1];
-        const last = next && next.querySelector('.last');
-        if (last) last.textContent = `${v}–255`;
+        updateBands();
         saveSettings();
         schedule();
       });
     }
-    li.querySelectorAll('.chips input').forEach((cb) => cb.addEventListener('change', () => {
+    li.querySelectorAll('.cell input').forEach((cb) => cb.addEventListener('change', () => {
       const bit = Number(cb.dataset.bit);
       t.bits = cb.checked ? t.bits | bit : t.bits & ~bit;
       markCustom();
@@ -342,6 +384,7 @@ function renderTones() {
     }));
   });
   updateToneLabels();
+  updateBands();
   $('tone-add').disabled = n >= MAX_TONES;
   $('tone-remove').disabled = n <= MIN_TONES;
 }
@@ -354,8 +397,11 @@ function updateToneLabels() {
     const c = apparentColor(t.bits, state.view).map(Math.round);
     const sw = row.querySelector('.swatch');
     sw.style.background = `rgb(${c[0]} ${c[1]} ${c[2]})`;
-    sw.title = bitsLabel(t.bits);
-    row.querySelector('.tone-name').innerHTML = `<span class="k">${k + 1}</span>${toneName(t.bits)}`;
+    sw.title = `Preview colour: ${bitsLabel(t.bits)}`;
+    const name = toneName(t.bits);
+    const el = row.querySelector('.tone-name');
+    el.innerHTML = `<span class="k">${k + 1}</span>${name}`;
+    el.title = `Tone ${k + 1}: ${name}`;
   });
 }
 
@@ -517,6 +563,7 @@ function init() {
   $('version').textContent = `v${VERSION}`;
   buildLayerThumbs();
   renderPresetSelect();
+  buildToneHead();
   renderTones();
 
   const p = state.params;
