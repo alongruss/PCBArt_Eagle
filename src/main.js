@@ -271,21 +271,29 @@ function buildLayerThumbs() {
   }
 }
 
+const THUMB_MAX = 400;
+
 function drawLayerThumbs(r) {
   LAYERS.forEach((l, i) => {
     const canvas = document.querySelector(`canvas[data-layer="${l.id}"]`);
-    paintLayer(canvas, r.raster[i], r.w, r.h, THUMB_COLORS[l.id], [17, 17, 17]);
+    paintLayer(canvas, r.raster[i], r.w, r.h, THUMB_COLORS[l.id], [17, 17, 17], THUMB_MAX);
     canvas.nextElementSibling.textContent = `${l.label} · ${r.stats.rectCounts[i].toLocaleString()} rects`;
   });
 }
 
-function paintLayer(canvas, bm, w, h, on, off) {
-  canvas.width = w; canvas.height = h;
+/** Paint a layer bitmap; with maxW, sample it down (nearest pixel) so thumbnails stay small. */
+function paintLayer(canvas, bm, w, h, on, off, maxW = Infinity) {
+  const s = Math.min(1, maxW / w);
+  const cw = Math.max(1, Math.round(w * s)), ch = Math.max(1, Math.round(h * s));
+  canvas.width = cw; canvas.height = ch;
   const ctx = canvas.getContext('2d');
-  const img = ctx.createImageData(w, h);
-  for (let i = 0, j = 0; i < bm.length; i++, j += 4) {
-    const c = bm[i] ? on : off;
-    img.data[j] = c[0]; img.data[j + 1] = c[1]; img.data[j + 2] = c[2]; img.data[j + 3] = 255;
+  const img = ctx.createImageData(cw, ch);
+  for (let y = 0, j = 0; y < ch; y++) {
+    const row = Math.min(h - 1, Math.floor(y / s)) * w;
+    for (let x = 0; x < cw; x++, j += 4) {
+      const c = bm[row + Math.min(w - 1, Math.floor(x / s))] ? on : off;
+      img.data[j] = c[0]; img.data[j + 1] = c[1]; img.data[j + 2] = c[2]; img.data[j + 3] = 255;
+    }
   }
   ctx.putImageData(img, 0, 0);
 }
@@ -619,13 +627,33 @@ function previewUnavailable(err) {
   empty.classList.add('no-3d');
 }
 
+// Height of the view bar where it overlays the top of the 3D canvas (desktop); 0 where it sits below it.
+function viewBarInset() {
+  const bar = document.querySelector('.view-bar');
+  if (!bar || getComputedStyle(bar).position !== 'absolute') return 0;
+  const top = $('three').getBoundingClientRect().top;
+  return Math.max(0, bar.getBoundingClientRect().bottom - top + 8);
+}
+
+function showViewerNote(text) {
+  const empty = $('empty');
+  const p = document.createElement('p');
+  p.textContent = text;
+  empty.replaceChildren(p);
+  empty.hidden = false;
+}
+
 async function loadPreview() {
   try {
     const { createPreview } = await import('./preview3d.js');
-    const real = createPreview($('three'));
+    const real = createPreview($('three'), { topInset: viewBarInset });
     preview = real;
     real.setView(state.view);
     if (state.result && state.combined) real.update(previewArgs());
+    const bar = document.querySelector('.view-bar');
+    if (bar && 'ResizeObserver' in window) new ResizeObserver(() => real.refit()).observe(bar);
+    $('three').addEventListener('preview-lost', () => showViewerNote('The 3D preview paused because the graphics card was reset. It comes back on its own.'));
+    $('three').addEventListener('preview-restored', () => { $('empty').hidden = true; });
   } catch (err) {
     previewUnavailable(err);
   }

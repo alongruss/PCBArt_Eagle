@@ -1,94 +1,77 @@
-// three.js board preview. Textures are baked from the rasterised export
+// three.js board preview. Textures are built from the rasterised export
 // rectangles, so the preview shows exactly what the files describe.
+//
+// Each face uses three data textures at the art's own resolution (one texel per
+// art pixel, nearest-filtered so pixels stay crisp): colour, data (R height,
+// G roughness, B metalness) and emissive. They are filled straight from a
+// 64-entry lookup table (one entry per layer combination), so a change costs a
+// few milliseconds instead of a full canvas bake.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { shadeFace, transmission, transmittedTint, H_MAX } from './tones.js';
 
 const EDGE_COLOR = '#bfae7c';
-const MAX_TEX = 4096;
+const FLIP_MS = 600;
 
+const toLinear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const toSrgb = (c) => (c <= 0.0031308 ? c * 12.92 : 1.055 * c ** (1 / 2.4) - 0.055);
+
+const lutCache = new Map();
 function lutFor(side, view) {
+  const key = `${side}|${view.mask}|${view.finish}`;
+  if (lutCache.has(key)) return lutCache.get(key);
   const color = new Uint8Array(64 * 3), data = new Uint8Array(64 * 3), emis = new Uint8Array(64 * 3);
   for (let b = 0; b < 64; b++) {
     const s = shadeFace(b, side, view.mask, view.finish);
     color.set(s.color.map(Math.round), b * 3);
     data.set([Math.round((s.height / H_MAX) * 255), Math.round(s.rough * 255), Math.round(s.metal * 255)], b * 3);
+    // Scale the glow in linear light, then store it sRGB-encoded (the emissive map is sRGB).
     const t = Math.min(1, transmission(b, view.mask) * 1.8);
     const tint = transmittedTint(b, view.mask);
-    emis.set(tint.map((v) => Math.round(v * t)), b * 3);
+    emis.set(tint.map((v) => Math.round(toSrgb(toLinear(v / 255) * t) * 255)), b * 3);
   }
-  return { color, data, emis };
+  const lut = { color, data, emis };
+  lutCache.set(key, lut);
+  return lut;
 }
 
-function makeCanvas(w, h) {
-  const c = document.createElement('canvas');
-  c.width = w; c.height = h;
-  return c;
-}
+const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /**
- * Bake colour, data (R height, G roughness, B metalness) and emissive canvases
- * for one face. The bottom face is mirrored horizontally so that it reads
- * correctly when the board is turned over.
+ * @param {HTMLElement} container
+ * @param {{ topInset?: () => number }} [opts] topInset: pixels at the top of the viewer covered by an overlay
  */
-function bakeFace(side, src, view) {
-  const { bits, w, h, geom } = src;
-  const lut = lutFor(side, view);
-  const scale = Math.max(1, Math.min(4, Math.floor(3000 / Math.max(w, h))));
-  const texMm = geom.pitch / scale;
-  let tw = Math.max(1, Math.round(geom.widthMm / texMm));
-  let th = Math.max(1, Math.round(geom.heightMm / texMm));
-  const shrink = Math.max(1, Math.max(tw, th) / MAX_TEX);
-  tw = Math.round(tw / shrink); th = Math.round(th / shrink);
-
-  const cc = makeCanvas(tw, th), dc = makeCanvas(tw, th), ec = makeCanvas(tw, th);
-  const ci = cc.getContext('2d').createImageData(tw, th);
-  const di = dc.getContext('2d').createImageData(tw, th);
-  const ei = ec.getContext('2d').createImageData(tw, th);
-  const mirror = side === 'bottom';
-
-  const colPx = new Int32Array(tw);
-  for (let tx = 0; tx < tw; tx++) {
-    const xMm = ((tx + 0.5) / tw) * geom.widthMm;
-    const px = Math.floor((xMm - geom.margin) / geom.pitch);
-    colPx[mirror ? tw - 1 - tx : tx] = px >= 0 && px < w ? px : -1;
-  }
-  for (let ty = 0; ty < th; ty++) {
-    const yMm = ((ty + 0.5) / th) * geom.heightMm;
-    const py = Math.floor((yMm - geom.margin) / geom.pitch);
-    const rowOk = py >= 0 && py < h;
-    for (let tx = 0; tx < tw; tx++) {
-      const px = colPx[tx];
-      const b = rowOk && px >= 0 ? bits[py * w + px] : 0;
-      const o = (ty * tw + tx) * 4, l = b * 3;
-      ci.data[o] = lut.color[l]; ci.data[o + 1] = lut.color[l + 1]; ci.data[o + 2] = lut.color[l + 2]; ci.data[o + 3] = 255;
-      di.data[o] = lut.data[l]; di.data[o + 1] = lut.data[l + 1]; di.data[o + 2] = lut.data[l + 2]; di.data[o + 3] = 255;
-      ei.data[o] = lut.emis[l]; ei.data[o + 1] = lut.emis[l + 1]; ei.data[o + 2] = lut.emis[l + 2]; ei.data[o + 3] = 255;
-    }
-  }
-  cc.getContext('2d').putImageData(ci, 0, 0);
-  dc.getContext('2d').putImageData(di, 0, 0);
-  ec.getContext('2d').putImageData(ei, 0, 0);
-  return { color: cc, data: dc, emissive: ec };
-}
-
-export function createPreview(container) {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+export function createPreview(container, opts = {}) {
+  const topInset = opts.topInset || (() => 0);
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NeutralToneMapping;
-  container.appendChild(renderer.domElement);
+  const canvas = renderer.domElement;
+  container.appendChild(canvas);
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#17191d');
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  const roomScene = new RoomEnvironment();
+  let envTarget = null;
+  function buildEnvironment() {
+    envTarget?.dispose();
+    envTarget = pmrem.fromScene(roomScene, 0.04);
+    scene.environment = envTarget.texture;
+  }
+  buildEnvironment();
 
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 5000);
-  const controls = new OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = true;
+  const controls = new OrbitControls(camera, canvas);
+  controls.enableDamping = !reduceMotion();
   controls.dampingFactor = 0.08;
+  // Keep the board readable: no edge-on or underside views (Flip shows the back).
+  controls.minPolarAngle = Math.PI * 0.2;
+  controls.maxPolarAngle = Math.PI * 0.8;
+  controls.minAzimuthAngle = -Math.PI * 0.4;
+  controls.maxAzimuthAngle = Math.PI * 0.4;
 
   const hemi = new THREE.HemisphereLight('#ffffff', '#40444c', 0.35);
   const key = new THREE.DirectionalLight('#fff6e8', 2.4);
@@ -97,41 +80,118 @@ export function createPreview(container) {
   const group = new THREE.Group();
   scene.add(group);
   const edgeMat = new THREE.MeshStandardMaterial({ color: EDGE_COLOR, roughness: 0.85 });
-  const faceMat = () => new THREE.MeshPhysicalMaterial({ roughness: 1, metalness: 1, clearcoat: 0, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0 });
-  const topMat = faceMat(), botMat = faceMat();
+  const faceMat = () => new THREE.MeshPhysicalMaterial({ roughness: 1, metalness: 1, clearcoat: 0, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0, bumpScale: 1.2 });
+  const faces = { top: { mat: faceMat(), tex: null }, bottom: { mat: faceMat(), tex: null } };
   let mesh = null;
   let size = { w: 0, h: 0, t: 0 };
   let src = null;
+  let layout = null; // { tw, th, pad, w, h }
   let view = { mode: 'front', mask: 'green', finish: 'enig', light: 40 };
   let flipped = false, flipAnim = null;
-  let dirty = true;
 
+  // ------------------------------------------------------------- rendering on demand
+  let raf = 0, lost = false;
+  function requestRender() { if (!raf && !lost) raf = requestAnimationFrame(tick); }
+  function tick(t) {
+    raf = 0;
+    let again = false;
+    if (flipAnim) {
+      const k = Math.min(1, (t - flipAnim.t0) / FLIP_MS);
+      const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+      group.rotation.y = flipAnim.from + (flipAnim.to - flipAnim.from) * e;
+      if (k >= 1) flipAnim = null; else again = true;
+    }
+    if (controls.update()) again = true; // still damping
+    renderer.render(scene, camera);
+    if (again) requestRender();
+  }
+
+  // ------------------------------------------------------------- geometry and textures
   function setGeometry(wMm, hMm, tMm) {
     if (mesh && size.w === wMm && size.h === hMm && size.t === tMm) return false;
     if (mesh) { group.remove(mesh); mesh.geometry.dispose(); }
-    mesh = new THREE.Mesh(new THREE.BoxGeometry(wMm, hMm, tMm), [edgeMat, edgeMat, edgeMat, edgeMat, topMat, botMat]);
+    mesh = new THREE.Mesh(new THREE.BoxGeometry(wMm, hMm, tMm), [edgeMat, edgeMat, edgeMat, edgeMat, faces.top.mat, faces.bottom.mat]);
     group.add(mesh);
     size = { w: wMm, h: hMm, t: tMm };
     return true;
   }
 
-  function applyTextures(mat, baked) {
-    for (const k of ['map', 'bumpMap', 'emissiveMap']) if (mat[k]) mat[k].dispose();
-    const aniso = renderer.capabilities.getMaxAnisotropy();
-    const color = new THREE.CanvasTexture(baked.color);
-    color.colorSpace = THREE.SRGBColorSpace;
-    const data = new THREE.CanvasTexture(baked.data);
-    data.colorSpace = THREE.NoColorSpace;
-    const emis = new THREE.CanvasTexture(baked.emissive);
-    emis.colorSpace = THREE.SRGBColorSpace;
-    for (const t of [color, data, emis]) t.anisotropy = aniso;
-    mat.map = color;
-    mat.bumpMap = data;       // R channel: height
-    mat.roughnessMap = data;  // G channel
-    mat.metalnessMap = data;  // B channel
-    mat.emissiveMap = emis;
-    mat.bumpScale = 1.2;
-    mat.needsUpdate = true;
+  function makeTexture(arr, tw, th, colorSpace) {
+    const tex = new THREE.DataTexture(arr, tw, th, THREE.RGBAFormat, THREE.UnsignedByteType);
+    tex.colorSpace = colorSpace;
+    tex.magFilter = THREE.NearestFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.generateMipmaps = true;
+    tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+    return tex;
+  }
+
+  /** (Re)allocate per-face textures when the art size or margin changes. */
+  function ensureLayout(next) {
+    const { w, h, geom } = next;
+    const pad = Math.max(0, Math.ceil(geom.margin / geom.pitch - 1e-9));
+    if (layout && layout.w === w && layout.h === h && layout.pad === pad) return;
+    const tw = w + 2 * pad, th = h + 2 * pad;
+    for (const face of Object.values(faces)) {
+      if (face.tex) for (const t of Object.values(face.tex)) t.dispose();
+      const make = () => new Uint8Array(tw * th * 4).fill(255);
+      face.tex = {
+        color: makeTexture(make(), tw, th, THREE.SRGBColorSpace),
+        data: makeTexture(make(), tw, th, THREE.NoColorSpace),
+        emis: makeTexture(make(), tw, th, THREE.SRGBColorSpace),
+      };
+      const m = face.mat;
+      m.map = face.tex.color;
+      m.bumpMap = m.roughnessMap = m.metalnessMap = face.tex.data; // R height, G roughness, B metalness
+      m.emissiveMap = face.tex.emis;
+      m.needsUpdate = true;
+    }
+    layout = { w, h, pad, tw, th };
+  }
+
+  /** Map the padded texture onto the board exactly: texel (pad, pad) starts where the art starts. */
+  function applyUvTransform(geom) {
+    const { tw, th, pad } = layout;
+    const extra = pad * geom.pitch - geom.margin; // texture overhang beyond the board edge, per side
+    const rx = geom.widthMm / (tw * geom.pitch), ry = geom.heightMm / (th * geom.pitch);
+    const ox = extra / (tw * geom.pitch), oy = extra / (th * geom.pitch);
+    for (const face of Object.values(faces)) {
+      for (const t of Object.values(face.tex)) { t.repeat.set(rx, ry); t.offset.set(ox, oy); }
+    }
+  }
+
+  /** Fill one face's textures from the lookup table. Texture row 0 is the bottom of the board. */
+  function fillFace(side) {
+    const { bits, w, h } = src;
+    const { tw, th, pad } = layout;
+    const lut = lutFor(side, view);
+    const { color, data, emis } = faces[side].tex;
+    const C = color.image.data, D = data.image.data, E = emis.image.data;
+    const mirror = side === 'bottom';
+    for (let ty = 0; ty < th; ty++) {
+      const py = th - 1 - ty - pad; // art row shown at this texture row
+      const rowOk = py >= 0 && py < h;
+      const rowBase = py * w;
+      for (let tx = 0; tx < tw; tx++) {
+        const px = (mirror ? tw - 1 - tx : tx) - pad;
+        const b = rowOk && px >= 0 && px < w ? bits[rowBase + px] : 0;
+        const o = (ty * tw + tx) * 4, l = b * 3;
+        C[o] = lut.color[l]; C[o + 1] = lut.color[l + 1]; C[o + 2] = lut.color[l + 2];
+        D[o] = lut.data[l]; D[o + 1] = lut.data[l + 1]; D[o + 2] = lut.data[l + 2];
+        E[o] = lut.emis[l]; E[o + 1] = lut.emis[l + 1]; E[o + 2] = lut.emis[l + 2];
+      }
+    }
+    color.needsUpdate = data.needsUpdate = emis.needsUpdate = true;
+  }
+
+  function rebake() {
+    if (!src) return;
+    ensureLayout(src);
+    applyUvTransform(src.geom);
+    fillFace('top');
+    fillFace('bottom');
+    requestRender();
   }
 
   function applyLighting() {
@@ -142,65 +202,76 @@ export function createPreview(container) {
     key.position.set(Math.cos(el) * Math.cos(az) * d, Math.cos(el) * Math.sin(az) * d, Math.sin(el) * d);
     key.intensity = backlit ? 0.12 : 2.4;
     hemi.intensity = backlit ? 0.02 : 0.35;
-    scene.environmentIntensity = backlit ? 0.04 : 0.75;
-    for (const m of [topMat, botMat]) m.emissiveIntensity = backlit ? 1.6 : 0;
-    dirty = true;
+    scene.environmentIntensity = backlit ? 0.04 : 1.0;
+    for (const face of Object.values(faces)) face.mat.emissiveIntensity = backlit ? 1.6 : 0;
+    requestRender();
   }
 
-  function rebake() {
-    if (!src) return;
-    applyTextures(topMat, bakeFace('top', src, view));
-    applyTextures(botMat, bakeFace('bottom', src, view));
-    dirty = true;
-  }
-
+  // ------------------------------------------------------------- camera
   let userMoved = false;
+  let viewport = { w: 1, h: 1 };
+  function applyViewOffset() {
+    const inset = Math.min(Math.max(0, topInset()), viewport.h * 0.4);
+    // Shift the picture down by half the covered strip so the board centres in the visible area.
+    if (inset > 0) camera.setViewOffset(viewport.w, viewport.h, 0, -inset / 2, viewport.w, viewport.h);
+    else camera.clearViewOffset();
+    camera.updateProjectionMatrix();
+    return inset;
+  }
   function resetCamera() {
+    const inset = applyViewOffset();
     const tan = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     const w = Math.max(size.w, 10), h = Math.max(size.h, 10);
-    const dist = Math.max((h / 2) / tan, (w / 2) / (tan * camera.aspect)) * 1.25 + size.t;
+    const visible = (viewport.h - inset) / viewport.h; // share of the height not under the overlay
+    const dist = Math.max((h / 2) / (tan * visible), (w / 2) / (tan * camera.aspect)) * 1.25 + size.t;
     camera.position.set(-w * 0.12, -h * 0.25, dist);
     controls.target.set(0, 0, 0);
     camera.near = dist / 100; camera.far = dist * 20;
+    controls.minDistance = dist * 0.15;
+    controls.maxDistance = dist * 3;
     camera.updateProjectionMatrix();
     controls.update();
     userMoved = false;
-    dirty = true;
+    requestRender();
   }
 
   function resize() {
     const r = container.getBoundingClientRect();
     const w = Math.max(1, Math.floor(r.width)), h = Math.max(1, Math.floor(r.height));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(w, h, false);
-    renderer.domElement.style.width = '100%';
-    renderer.domElement.style.height = '100%';
+    canvas.style.width = '100%';
+    canvas.style.height = '100%';
+    viewport = { w, h };
     camera.aspect = w / h;
-    camera.updateProjectionMatrix();
+    applyViewOffset();
     if (mesh && !userMoved) resetCamera();
-    dirty = true;
+    requestRender();
   }
-  new ResizeObserver(resize).observe(container);
+  const ro = new ResizeObserver(resize);
+  ro.observe(container);
   resize();
 
-  controls.addEventListener('change', () => { dirty = true; });
-  controls.addEventListener('start', () => { userMoved = true; });
-  let raf = 0;
-  function tick(t) {
-    raf = requestAnimationFrame(tick);
-    if (flipAnim) {
-      const k = Math.min(1, (t - flipAnim.t0) / 600);
-      const e = k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
-      group.rotation.y = flipAnim.from + (flipAnim.to - flipAnim.from) * e;
-      dirty = true;
-      if (k >= 1) flipAnim = null;
-    }
-    const moving = controls.update();
-    if (dirty || moving) { renderer.render(scene, camera); dirty = false; }
-  }
-  raf = requestAnimationFrame(tick);
+  controls.addEventListener('change', requestRender);
+  controls.addEventListener('start', () => { userMoved = true; requestRender(); });
+
+  // ------------------------------------------------------------- context loss
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();
+    lost = true;
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }
+    container.dispatchEvent(new CustomEvent('preview-lost'));
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    lost = false;
+    buildEnvironment();
+    for (const face of Object.values(faces)) if (face.tex) for (const t of Object.values(face.tex)) t.needsUpdate = true;
+    container.dispatchEvent(new CustomEvent('preview-restored'));
+    requestRender();
+  });
 
   return {
-    /** src: { bits (Uint8Array, combined layer bits per art px), w, h, geom, thicknessMm } */
+    /** next: { bits (Uint8Array, combined layer bits per art px), w, h, geom, thicknessMm } */
     update(next) {
       src = next;
       const first = !mesh;
@@ -216,13 +287,31 @@ export function createPreview(container) {
       applyLighting();
     },
     flip() {
-      const from = group.rotation.y;
       flipped = !flipped;
-      flipAnim = { t0: performance.now(), from, to: flipped ? Math.PI : 0 };
+      const to = flipped ? Math.PI : 0;
+      if (reduceMotion()) { group.rotation.y = to; flipAnim = null; }
+      else flipAnim = { t0: performance.now(), from: group.rotation.y, to };
+      requestRender();
       return flipped ? 'bottom' : 'top';
     },
     resetCamera,
-    screenshot() { renderer.render(scene, camera); return renderer.domElement.toDataURL('image/png'); },
-    dispose() { cancelAnimationFrame(raf); renderer.dispose(); },
+    /** Re-fit the camera, e.g. after the overlay above the canvas changes height. */
+    refit() { applyViewOffset(); if (!userMoved) resetCamera(); else requestRender(); },
+    screenshot() { renderer.render(scene, camera); return canvas.toDataURL('image/png'); },
+    dispose() {
+      if (raf) cancelAnimationFrame(raf);
+      ro.disconnect();
+      controls.dispose();
+      if (mesh) mesh.geometry.dispose();
+      for (const face of Object.values(faces)) {
+        if (face.tex) for (const t of Object.values(face.tex)) t.dispose();
+        face.mat.dispose();
+      }
+      edgeMat.dispose();
+      envTarget?.dispose();
+      pmrem.dispose();
+      renderer.dispose();
+      canvas.remove();
+    },
   };
 }
