@@ -118,12 +118,14 @@ export function clipSilk(layers) {
   return clipped;
 }
 
-// 1-D running min/max over window [x+a, x+b], clamped at edges.
-function filterRows(src, w, h, a, b, isMax) {
+// 1-D running min/max over window [x+a, x+b]. Pixels outside the art are empty (0); a min
+// filter whose window leaves the art therefore gives 0, unless `outsideSet` treats them as 1.
+function filterRows(src, w, h, a, b, isMax, outsideSet) {
   const out = new Uint8Array(src.length);
   for (let y = 0; y < h; y++) {
     const row = y * w;
     for (let x = 0; x < w; x++) {
+      if (!isMax && !outsideSet && (x + a < 0 || x + b > w - 1)) continue; // 0
       let v = isMax ? 0 : 1;
       const x0 = Math.max(0, x + a), x1 = Math.min(w - 1, x + b);
       for (let k = x0; k <= x1; k++) {
@@ -135,10 +137,11 @@ function filterRows(src, w, h, a, b, isMax) {
   }
   return out;
 }
-function filterCols(src, w, h, a, b, isMax) {
+function filterCols(src, w, h, a, b, isMax, outsideSet) {
   const out = new Uint8Array(src.length);
   for (let x = 0; x < w; x++) {
     for (let y = 0; y < h; y++) {
+      if (!isMax && !outsideSet && (y + a < 0 || y + b > h - 1)) continue; // 0
       let v = isMax ? 0 : 1;
       const y0 = Math.max(0, y + a), y1 = Math.min(h - 1, y + b);
       for (let k = y0; k <= y1; k++) {
@@ -150,18 +153,81 @@ function filterCols(src, w, h, a, b, isMax) {
   }
   return out;
 }
-function erode(src, w, h, a, b) { return filterCols(filterRows(src, w, h, a, b, false), w, h, a, b, false); }
+function erode(src, w, h, a, b, outsideSet = false) { return filterCols(filterRows(src, w, h, a, b, false, outsideSet), w, h, a, b, false, outsideSet); }
 function dilate(src, w, h, a, b) { return filterCols(filterRows(src, w, h, a, b, true), w, h, a, b, true); }
 
+const seWindow = (k) => { const a = -Math.floor((k - 1) / 2); return [a, a + k - 1]; };
+/** Drop features narrower than k px (the art's surroundings count as empty, so edge slivers go too). */
+function opening(bits, w, h, k) { const [a, b] = seWindow(k); return dilate(erode(bits, w, h, a, b), w, h, -b, -a); }
+/** Fill gaps narrower than k px without shrinking anything. */
+function closing(bits, w, h, k) { const [a, b] = seWindow(k); return erode(dilate(bits, w, h, a, b), w, h, -b, -a, true); }
+
+function sameBits(x, y) {
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return false;
+  return true;
+}
+
 /**
- * Morphological open (drop features narrower than k px) then close
- * (fill gaps narrower than k px), with a k×k square. k <= 1 is a no-op.
+ * Make every feature at least k px wide and close gaps narrower than k px, with a k×k square:
+ * close then open, repeated until nothing changes. The last step is always an opening, so no
+ * feature is ever narrower than k (what breaks at the factory). Gaps are closed where that doesn't
+ * conflict; for art boards a narrow gap between copper areas is harmless (there are no nets).
+ * k <= 1 is a no-op.
  */
 export function enforceMinFeature(bits, w, h, k) {
   if (k <= 1) return bits;
-  const a = -Math.floor((k - 1) / 2), b = a + k - 1;
-  const opened = dilate(erode(bits, w, h, a, b), w, h, -b, -a);
-  return erode(dilate(opened, w, h, a, b), w, h, -b, -a);
+  let cur = opening(bits, w, h, k);
+  for (let it = 0; it < 16; it++) {
+    const next = opening(closing(cur, w, h, k), w, h, k);
+    if (sameBits(next, cur)) break;
+    cur = next;
+  }
+  return cur;
+}
+
+/**
+ * Join pixels that touch only at a corner (a 2×2 checkerboard): such contacts are ambiguous
+ * for a PCB maker, who sees a zero-width neck or gap. Fills the two empty pixels. Returns the count.
+ */
+export function joinDiagonals(bits, w, h) {
+  let joined = 0;
+  for (let pass = 0; pass < 4; pass++) {
+    let changed = 0;
+    for (let y = 0; y < h - 1; y++) {
+      for (let x = 0; x < w - 1; x++) {
+        const i = y * w + x, a = bits[i], b = bits[i + 1], c = bits[i + w], d = bits[i + w + 1];
+        if (a && d && !b && !c) { bits[i + 1] = 1; bits[i + w] = 1; changed++; }
+        else if (b && c && !a && !d) { bits[i] = 1; bits[i + w + 1] = 1; changed++; }
+      }
+    }
+    joined += changed;
+    if (!changed) break;
+  }
+  return joined;
+}
+
+/** Count 2×2 checkerboards (diagonal-only contacts). */
+export function countDiagonals(bits, w, h) {
+  let n = 0;
+  for (let y = 0; y < h - 1; y++) {
+    for (let x = 0; x < w - 1; x++) {
+      const i = y * w + x, a = bits[i], b = bits[i + 1], c = bits[i + w], d = bits[i + w + 1];
+      if ((a && d && !b && !c) || (b && c && !a && !d)) n++;
+    }
+  }
+  return n;
+}
+
+/** Copper and mask: join corner contacts, enforce the minimum, and repeat if cleanup made new ones. */
+function cleanSolid(bits, w, h, k) {
+  let cur = bits.slice();
+  for (let it = 0; it < 3; it++) {
+    const joined = joinDiagonals(cur, w, h);
+    if (!joined && it > 0) break;
+    cur = enforceMinFeature(cur, w, h, k);
+    if (k <= 1) break;
+  }
+  return cur;
 }
 
 /** Minimum feature in mm -> structuring element size in px. */
@@ -218,24 +284,77 @@ const count = (a) => { let c = 0; for (let i = 0; i < a.length; i++) c += a[i]; 
  * Full pipeline. params: { invert, gamma, thresholds, toneBits, dither,
  * pitchMm, enforceMin, minCopperMm, minMaskMm, minSilkMm, clipSilk }
  */
+/** Smallest gap kept between copper under mask and a mask hole over bare board (mask registration). */
+export const MASK_CLEARANCE_MM = 0.09;
+
+/**
+ * Clean the layers for manufacture (in place on a copy). Per layer: corner contacts joined (copper,
+ * mask) and features/gaps below the minimum removed. Per side: copper is pulled back from mask holes
+ * over bare board, and exposed-copper slivers below the copper minimum are covered with mask.
+ */
+export function cleanLayers(layers, w, h, p) {
+  const minMm = { fcu: p.minCopperMm, bcu: p.minCopperMm, fmask: p.minMaskMm, bmask: p.minMaskMm, fsilk: p.minSilkMm, bsilk: p.minSilkMm };
+  const kOf = (id) => minFeaturePx(minMm[id], p.pitchMm);
+  const out = layers.map((bm, i) => {
+    const id = LAYERS[i].id;
+    return id.endsWith('silk') ? enforceMinFeature(bm, w, h, kOf(id)) : cleanSolid(bm, w, h, kOf(id));
+  });
+  const clearance = minFeaturePx(MASK_CLEARANCE_MM, p.pitchMm);
+  for (const [cuId, maskId] of [['fcu', 'fmask'], ['bcu', 'bmask']]) {
+    const ci = idx(cuId), mi = idx(maskId);
+    let cu = out[ci];
+    const hole = out[mi];
+    const n = cu.length;
+    // 1. Copper under mask keeps a clearance from holes over bare board.
+    const bareHole = new Uint8Array(n);
+    let anyBare = false;
+    for (let i = 0; i < n; i++) if (hole[i] && !cu[i]) { bareHole[i] = 1; anyBare = true; }
+    if (anyBare) {
+      const near = dilate(bareHole, w, h, -clearance, clearance);
+      let pulled = false;
+      for (let i = 0; i < n; i++) if (cu[i] && !hole[i] && near[i]) { cu[i] = 0; pulled = true; }
+      if (pulled) cu = opening(cu, w, h, Math.max(1, kOf(cuId))); // no new slivers from the pull-back
+    }
+    // 2. Exposed copper (copper in a hole) narrower than the copper minimum gets covered with mask.
+    const kCu = kOf(cuId);
+    if (kCu > 1) {
+      const exposed = new Uint8Array(n);
+      for (let i = 0; i < n; i++) if (cu[i] && hole[i]) exposed[i] = 1;
+      const kept = opening(exposed, w, h, kCu);
+      for (let i = 0; i < n; i++) if (exposed[i] && !kept[i]) hole[i] = 0;
+    }
+    // 3. The steps above can leave new corner contacts or thin bits: tidy both layers once more.
+    out[ci] = finishSolid(cu, w, h, kCu);
+    out[mi] = finishSolid(hole, w, h, kOf(maskId));
+  }
+  return out;
+}
+
+/** Final tidy for copper or mask: no corner contacts and nothing under the minimum (features first). */
+function finishSolid(bits, w, h, k) {
+  let cur = k > 1 ? opening(bits, w, h, k) : bits;
+  for (let it = 0; it < 8; it++) {
+    if (!countDiagonals(cur, w, h)) break;
+    joinDiagonals(cur, w, h);
+    if (k > 1) cur = opening(cur, w, h, k);
+  }
+  return cur;
+}
+
 export function runPipeline(rgba, w, h, p) {
   const t0 = performance.now();
   const gray = toGray(rgba, w, h, { invert: p.invert, gamma: p.gamma });
   const tones = quantize(gray, w, h, p.thresholds, p.dither);
   const layers = buildLayers(tones, p.toneBits);
-  const clipped = p.clipSilk ? clipSilk(layers) : 0;
 
-  const removed = [];
-  const minMm = { fcu: p.minCopperMm, bcu: p.minCopperMm, fmask: p.minMaskMm, bmask: p.minMaskMm, fsilk: p.minSilkMm, bsilk: p.minSilkMm };
-  const cleaned = layers.map((bm, i) => {
-    if (!p.enforceMin) { removed.push(0); return bm; }
-    const k = minFeaturePx(minMm[LAYERS[i].id], p.pitchMm);
-    const out = enforceMinFeature(bm, w, h, k);
-    let diff = 0;
-    for (let j = 0; j < bm.length; j++) if (bm[j] !== out[j]) diff++;
-    removed.push(diff);
-    return out;
-  });
+  let cleaned = layers;
+  const removed = layers.map(() => 0);
+  if (p.enforceMin) {
+    cleaned = cleanLayers(layers, w, h, p);
+    cleaned.forEach((bm, i) => { let d = 0; for (let j = 0; j < bm.length; j++) if (bm[j] !== layers[i][j]) d++; removed[i] = d; });
+  }
+  // Ink over a mask hole can't be printed; clip it after cleanup so cleanup can't grow it back.
+  const clipped = p.clipSilk ? clipSilk(cleaned) : 0;
 
   const rects = cleaned.map((bm) => rectangles(bm, w, h));
   const raster = rects.map((r) => rasterize(r, w, h));

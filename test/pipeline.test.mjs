@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   toGray, quantize, toneOf, equalizedThresholds, buildLayers, clipSilk,
-  enforceMinFeature, minFeaturePx, rectangles, rasterize, runPipeline,
+  enforceMinFeature, minFeaturePx, rectangles, rasterize, runPipeline, joinDiagonals, countDiagonals,
 } from '../src/pipeline.js';
 import { LAYERS, FCU, FMASK, FSILK, PRESETS, evenThresholds, apparentBrightness, transmission } from '../src/tones.js';
 
@@ -100,6 +100,89 @@ test('min feature: removes thin features, keeps wide ones, fills thin gaps', () 
   assert.equal(minFeaturePx(0.15, 0.14), 2);
   assert.equal(minFeaturePx(0.1, 0.14), 1);
   assert.equal(minFeaturePx(0.14, 0.14), 1);
+});
+
+// Reference checks, independent of the implementation: with zero padding, is every set pixel inside
+// a full k×k square of set pixels (features >= k), and every empty pixel inside a full k×k empty square
+// where the square fits in the art (gaps >= k)?
+function everyPixelInSquare(bm, w, h, k, value) {
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (bm[y * w + x] !== value) continue;
+    let ok = false;
+    for (let oy = y - k + 1; oy <= y && !ok; oy++) for (let ox = x - k + 1; ox <= x && !ok; ox++) {
+      let full = true;
+      for (let yy = oy; yy < oy + k && full; yy++) for (let xx = ox; xx < ox + k && full; xx++) {
+        const inside = xx >= 0 && yy >= 0 && xx < w && yy < h;
+        const v = inside ? bm[yy * w + xx] : 0;
+        if (value === 1 ? (!inside || v !== 1) : (inside && v !== 0)) full = false;
+      }
+      ok = full;
+    }
+    if (!ok) return { x, y };
+  }
+  return null;
+}
+
+// Empty pixels that are not inside any k×k empty square (squares may extend past the art edge).
+function narrowGapPixels(bm, w, h, k) {
+  let n = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    if (bm[y * w + x]) continue;
+    let inSquare = false;
+    for (let oy = y - k + 1; oy <= y && !inSquare; oy++) for (let ox = x - k + 1; ox <= x && !inSquare; ox++) {
+      let empty = true;
+      for (let yy = oy; yy < oy + k && empty; yy++) for (let xx = ox; xx < ox + k && empty; xx++) {
+        if (xx >= 0 && yy >= 0 && xx < w && yy < h && bm[yy * w + xx]) empty = false;
+      }
+      inSquare = empty;
+    }
+    if (!inSquare) n++;
+  }
+  return n;
+}
+
+test('min feature: no feature is narrower than the minimum, most narrow gaps close, and it is stable', () => {
+  const r = rng(11);
+  for (const [w, h, k, p] of [[40, 30, 2, 0.5], [48, 36, 3, 0.45], [30, 30, 4, 0.55]]) {
+    const bm = new Uint8Array(w * h).map(() => (r() < p ? 1 : 0));
+    const out = enforceMinFeature(bm, w, h, k);
+    assert.equal(everyPixelInSquare(out, w, h, k, 1), null, `feature narrower than ${k}`);
+    assert.deepEqual(enforceMinFeature(out, w, h, k), out, 'running it again changes nothing');
+    assert.ok(narrowGapPixels(out, w, h, k) < narrowGapPixels(bm, w, h, k) / 4, 'most narrow gaps are closed');
+  }
+});
+
+test('min feature: slivers along the edge of the art are removed', () => {
+  const w = 10, h = 10, bm = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) bm[y * w] = 1; // 1 px column on the left edge
+  assert.equal(enforceMinFeature(bm, w, h, 2).reduce((a, b) => a + b, 0), 0);
+});
+
+test('joinDiagonals removes corner-only contacts', () => {
+  const r = rng(3);
+  const w = 30, h = 20, bm = new Uint8Array(w * h).map(() => (r() < 0.5 ? 1 : 0));
+  assert.ok(countDiagonals(bm, w, h) > 0);
+  joinDiagonals(bm, w, h);
+  assert.equal(countDiagonals(bm, w, h), 0);
+});
+
+test('runPipeline: cleaned copper and mask have no corner contacts and ink never sits on a hole', () => {
+  const r = rng(5);
+  const w = 60, h = 40, rgba = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) { const v = Math.floor(r() * 256); rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = v; rgba[i * 4 + 3] = 255; }
+  for (const preset of ['front', 'backlit']) {
+    const tones = PRESETS[preset].tones;
+    const res = runPipeline(rgba, w, h, {
+      invert: false, gamma: 1, thresholds: evenThresholds(tones.length), toneBits: tones.map((t) => t.bits),
+      dither: true, pitchMm: 0.05, enforceMin: true, minCopperMm: 0.15, minMaskMm: 0.1, minSilkMm: 0.15, clipSilk: true,
+    });
+    const L = (id) => res.raster[LAYERS.findIndex((l) => l.id === id)];
+    for (const id of ['fcu', 'bcu', 'fmask', 'bmask']) assert.equal(countDiagonals(L(id), w, h), 0, `${preset} ${id}`);
+    for (const [s, m] of [['fsilk', 'fmask'], ['bsilk', 'bmask']]) {
+      for (let i = 0; i < w * h; i++) assert.ok(!(L(s)[i] && L(m)[i]), `${preset}: ink over a hole at ${i}`);
+    }
+    assert.equal(everyPixelInSquare(L('fcu'), w, h, 3, 1), null, `${preset}: copper feature narrower than 0.15 mm`);
+  }
 });
 
 test('runPipeline: rasterised rects equal cleaned layers and stats add up', () => {

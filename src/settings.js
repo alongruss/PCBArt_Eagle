@@ -9,7 +9,7 @@ export const THICKNESSES = [0.8, 1.0, 1.2, 1.6, 2.0];
 export const NUMBER_RANGES = {
   widthMm: [10, 500],
   gridPx: [50, 2000],
-  marginMm: [0, 20],
+  marginMm: [0.3, 20], // PCB makers want copper at least ~0.2 mm from a routed edge
   gamma: [0.3, 3],
   minCopperMm: [0, 2],
   minMaskMm: [0, 2],
@@ -70,7 +70,7 @@ export function sanitizeSettings(raw) {
     if (typeof v === 'number' && Number.isFinite(v)) params[key] = clamp(v, lo, hi);
   }
   params.gridPx = Math.round(params.gridPx);
-  if (params.marginMm > (params.widthMm - 5) / 2) params.marginMm = Math.max(0, (params.widthMm - 5) / 2);
+  if (params.marginMm > (params.widthMm - 5) / 2) params.marginMm = Math.max(0.3, (params.widthMm - 5) / 2);
   if (typeof sp.thicknessMm === 'number' && THICKNESSES.includes(sp.thicknessMm)) params.thicknessMm = sp.thicknessMm;
   for (const key of BOOLEANS) if (typeof sp[key] === 'boolean') params[key] = sp[key];
 

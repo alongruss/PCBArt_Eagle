@@ -391,6 +391,10 @@ function renderWarnings(r) {
   if (r.stats.clippedSilk > 0) art.push(['info', `${r.stats.clippedSilk.toLocaleString()} px of ink fell on mask holes and was removed.`]);
   const total = r.stats.rectCounts.reduce((a, b) => a + b, 0);
   if (total > 300000) art.push(['warn', `${total.toLocaleString()} shapes: the files will be large and PCB software may be slow to open them. Lower Detail (pixels across) to reduce this.`]);
+  // Black and white solder masks need wider dams at most makers (JLCPCB: 0.13 mm vs 0.10 mm).
+  if (['black', 'matteblack', 'white'].includes(state.view.mask) && p.minMaskMm < 0.13) {
+    art.push(['warn', `${MASKS[state.view.mask].label} solder mask needs mask holes and the mask between them to be at least 0.13 mm at most PCB makers. Set Mask hole (mm) under Advanced to 0.13.`]);
+  }
   const g = boardGeometry(m);
   if (g.widthMm > 100 || g.heightMm > 100) board.push(['info', `The board is ${g.widthMm.toFixed(0)} × ${g.heightMm.toFixed(0)} mm. Many PCB makers charge more above 100 × 100 mm.`]);
   setNotes('warnings', art);
@@ -649,6 +653,7 @@ function setView(patch) {
   renderLegend();
   renderOrderGuide();
   updateLooks();
+  if (state.result) renderWarnings(state.result);
   saveSettings();
 }
 
@@ -960,7 +965,7 @@ function init() {
 
   bindNumber('width', 'widthMm', { min: 10, max: 500 });
   bindNumber('grid', 'gridPx', { min: 50, max: 2000, resample: true });
-  bindNumber('margin', 'marginMm', { min: 0, max: 20 });
+  bindNumber('margin', 'marginMm', { min: 0.3, max: 20 });
   bindNumber('min-cu', 'minCopperMm', { min: 0, max: 2 });
   bindNumber('min-mask', 'minMaskMm', { min: 0, max: 2 });
   bindNumber('min-silk', 'minSilkMm', { min: 0, max: 2 });
