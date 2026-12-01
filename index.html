@@ -4,11 +4,31 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-kaEog0AsPo4/9apXRMvp5eF3zpfBg9ltlJNNm2KUPio='; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' data: blob:; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
-  <title>PCBArt</title>
-  <meta name="description" content="Turn an image into a manufacturable PCB: tones become stacks of copper, solder mask and silkscreen. Exports Gerber, KiCad and Eagle.">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231e5b2c'/%3E%3Crect x='7' y='7' width='8' height='8' fill='%23dcb46a'/%3E%3Crect x='17' y='17' width='8' height='8' fill='%23f2f2ec'/%3E%3C/svg%3E">
+  <title>PCBArt — turn a picture into a real circuit board</title>
+  <meta name="description" content="Turn any picture into a real circuit board you can order. Free and in your browser: preview it in 3D, then export Gerber files for any PCB maker, or KiCad and Eagle files.">
+  <link rel="canonical" href="https://alongruss.github.io/PCBArt_Eagle/">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#181b1e" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="PCBArt">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://alongruss.github.io/PCBArt_Eagle/">
+  <meta property="og:title" content="PCBArt — turn a picture into a real circuit board">
+  <meta property="og:description" content="Free in-browser tool: turn a picture into PCB art, preview the board in 3D, and export Gerbers to order it.">
+  <meta property="og:image" content="https://alongruss.github.io/PCBArt_Eagle/assets/og-image.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A green circuit board in 3D: a sunset picture made from solder mask, gold copper and white ink.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image:alt" content="A green circuit board in 3D: a sunset picture made from solder mask, gold copper and white ink.">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="assets/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
   <link rel="stylesheet" href="styles.css">
-  <!-- three.js 0.170.0 is vendored; keep this importmap on one line: its sha256 is pinned in the CSP above (test/csp.test.mjs). -->
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"PCBArt","url":"https://alongruss.github.io/PCBArt_Eagle/","description":"Turn a picture into a real circuit board: tones become copper, solder mask and silkscreen; export Gerber, KiCad and Eagle files.","applicationCategory":"DesignApplication","operatingSystem":"Any (web browser)","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"image":"https://alongruss.github.io/PCBArt_Eagle/assets/og-image.png","author":{"@type":"Person","name":"Alon Gruss"},"license":"https://www.gnu.org/licenses/gpl-3.0.html","sameAs":["https://github.com/alongruss/PCBArt_Eagle","https://hackaday.io/project/18381-pcb-art-medium"]}</script>
+  <!-- three.js 0.170.0 is vendored; keep this importmap on one line: its sha256 is pinned in the CSP above (test/settings.test.mjs). -->
   <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
 </head>
 <body>
@@ -124,6 +144,20 @@
           </ol>
           <p class="zip-head">What’s in the zip</p>
           <ul class="zip-files" id="zip-files"></ul>
+        </details>
+      </section>
+
+      <section class="group about" id="about" aria-labelledby="h-about">
+        <details>
+          <summary><h2 id="h-about">About PCBArt</h2></summary>
+          <p>PCBArt turns a picture into a printed circuit board you can order. PCB art uses the layers a circuit-board factory already makes as a palette: copper, the coloured solder mask, the bare board and silkscreen ink. PCBArt splits your picture into bands of brightness and gives each band its own stack of layers, so dark areas might become mask over bare board and bright areas exposed gold metal or white ink.</p>
+          <p>Everything runs in your browser, and your picture never leaves your computer. The Gerber zip works with common PCB makers such as JLCPCB, PCBWay, OSH Park and Aisler. There are also KiCad and Eagle files, to combine the art with a real circuit, and a PNG of every layer.</p>
+          <p>The 3D preview shows the board in eight mask colours and two finishes, lit from the front or with a light shining through it from behind. Backlit boards were the original idea behind this project, first shown on Hackaday in 2016.</p>
+          <ul class="about-links">
+            <li><a href="https://github.com/alongruss/PCBArt_Eagle" rel="noopener">Source code on GitHub</a></li>
+            <li><a href="https://www.gnu.org/licenses/gpl-3.0.html" rel="noopener">Free software under the GPL-3.0 licence</a></li>
+            <li><a href="https://hackaday.io/project/18381-pcb-art-medium" rel="noopener">The 2016 project on Hackaday</a></li>
+          </ul>
         </details>
       </section>
 

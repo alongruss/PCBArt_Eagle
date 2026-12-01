@@ -1,5 +1,7 @@
 # PCBArt
 
+<p align="center"><a href="https://alongruss.github.io/PCBArt_Eagle/"><img src="assets/og-image.png" width="720" alt="A picture turned into a green, gold and white circuit board in PCBArt’s 3D preview"></a></p>
+
 Turn a picture into a real circuit board you can order. Each brightness band of
 the picture becomes a stack of PCB layers (copper, solder mask holes and
 silkscreen ink on either side), so the finished board shows the picture.

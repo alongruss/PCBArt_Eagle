@@ -88,8 +88,17 @@ fieldset.subgroup > legend + * { clear: both; }
 .flow a .step-num { width: 18px; height: 18px; font-size: 10.5px; margin-right: 6px; box-shadow: none; }
 .flow a:hover { background: var(--panel-2); }
 .flow a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.logo { width: 18px; height: 18px; border-radius: 4px; align-self: center;
-  background: linear-gradient(135deg, var(--gold) 0 40%, #1e5b2c 40% 60%, #f2f2ec 60%); box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+.logo { width: 20px; height: 20px; align-self: center; background: url("assets/favicon.svg") center / contain no-repeat; }
+.about { border-bottom: 0; }
+.about summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px; }
+.about summary::-webkit-details-marker { display: none; }
+.about summary::before { content: "▸"; color: var(--ink-2); font-size: 12px; }
+.about details[open] summary::before { content: "▾"; }
+.about summary h2 { margin: 0; }
+.about summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.about p { margin: 10px 0 0; font-size: 13px; line-height: 1.5; color: var(--ink-2); max-width: 65ch; }
+.about-links { margin: 10px 0 0; padding-left: 18px; font-size: 13px; display: grid; gap: 4px; }
+.about-links a { color: var(--accent); }
 .name { margin: 0; font-weight: 750; font-size: 17px; letter-spacing: .01em; }
 .ver { color: var(--ink-2); font-family: var(--mono); font-size: 12px; }
 .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
