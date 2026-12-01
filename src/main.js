@@ -68,9 +68,11 @@ const pitchMm = () => artWidthMm() / Math.max(1, state.gridW || state.params.gri
 
 function setStatus(msg, kind = '') {
   const el = $('status');
+  if (kind === 'error') showError(msg);
+  // Only touch the live region when the message changes, so screen readers aren't told "Ready." after every edit.
+  if (el.textContent === msg && (el.dataset.kind || '') === kind) return;
   el.textContent = msg;
   el.dataset.kind = kind;
-  if (kind === 'error') showError(msg);
 }
 
 // Errors also appear next to step 1 and stay until the next image loads.
@@ -259,6 +261,8 @@ function onResult(r) {
   drawLayerThumbs(r);
 
   const geom = boardGeometry(r.meta);
+  $('c-source').setAttribute('aria-label', `${state.imageName === 'demo' ? 'Demo picture' : `Your picture, ${state.imageName},`} in grey, ${w} × ${h} pixels`);
+  $('c-result').setAttribute('aria-label', `Flat preview of the board, ${geom.widthMm.toFixed(1)} × ${geom.heightMm.toFixed(1)} mm, ${MASKS[state.view.mask].label.toLowerCase()} mask, ${FINISHES[state.view.finish].label}`);
   preview.update(previewArgs());
 
   const total = r.stats.rectCounts.reduce((a, b) => a + b, 0);
@@ -358,7 +362,11 @@ function paintLayer(canvas, bm, w, h, on, off, maxW = Infinity) {
 const joinWords = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 
 function setNotes(id, notes) {
-  $(id).replaceChildren(...notes.map(([k, t]) => {
+  const el = $(id);
+  const key = JSON.stringify(notes);
+  if (el.dataset.key === key) return; // unchanged: don't re-announce
+  el.dataset.key = key;
+  el.replaceChildren(...notes.map(([k, t]) => {
     const li = document.createElement('li');
     li.className = k;
     li.textContent = t;
@@ -439,6 +447,7 @@ function updateBands() {
     if (!row) return;
     const b = toneBand(k);
     row.querySelector('.band').textContent = b.text;
+    row.setAttribute('aria-label', `Tone ${k + 1}, ${toneName(t.bits)}, brightness ${b.hi < b.lo ? 'empty' : `${b.lo} to ${b.hi}`}`);
     const range = row.querySelector('input[type="range"]');
     if (range) range.setAttribute('aria-valuetext', b.hi < b.lo ? `${range.value}: tone ${k + 1} is empty` : `${range.value}: tone ${k + 1} covers ${b.lo} to ${b.hi}`);
   });
@@ -452,6 +461,7 @@ function renderTones() {
   p.tones.forEach((t, k) => {
     const li = document.createElement('li');
     li.className = 'tone';
+    li.setAttribute('role', 'group');
     const range = k < n - 1
       ? `<input type="range" class="th" min="1" max="255" step="1" aria-label="Tone ${k + 1} upper brightness limit">`
       : '<span class="th th-end" aria-hidden="true">to white</span>';
@@ -513,6 +523,7 @@ function updateToneLabels() {
     el.replaceChildren(num, name);
     el.title = `Tone ${k + 1}: ${name}`;
   });
+  updateBands();
 }
 
 function markCustom() {
@@ -525,15 +536,33 @@ function markCustom() {
 
 function renderPresetSelect() {
   const sel = $('preset');
+  const p = state.params;
+  const hasCustom = p.preset === 'custom' || !!p.custom;
   sel.innerHTML = Object.entries(PRESETS).map(([k, pr]) => `<option value="${k}">${pr.label}</option>`).join('')
-    + `<option value="custom" ${state.params.preset === 'custom' ? '' : 'disabled'}>Custom</option>`;
-  sel.value = state.params.preset;
+    + `<option value="custom" ${hasCustom ? '' : 'disabled'}>Your custom tones</option>`;
+  sel.value = p.preset;
+}
+
+/** Switch back to the custom tones the user had before picking a preset or look. */
+function restoreCustom() {
+  const p = state.params;
+  if (p.preset === 'custom' || !p.custom) return;
+  p.tones = p.custom.tones.map((t) => ({ bits: t.bits }));
+  p.thresholds = p.custom.thresholds.slice();
+  p.preset = 'custom';
+  renderPresetSelect();
+  renderTones();
+  updateLooks();
+  saveSettings();
+  schedule();
 }
 
 function applyPreset(key, viewPatch = {}) {
   if (!Object.hasOwn(PRESETS, key)) return;
   const pr = PRESETS[key];
   const p = state.params;
+  // Keep the user's custom tones so they can come back to them.
+  if (p.preset === 'custom') p.custom = { tones: p.tones.map((t) => ({ bits: t.bits })), thresholds: p.thresholds.slice() };
   p.preset = key;
   p.tones = pr.tones.map((t) => ({ bits: t.bits }));
   p.thresholds = evenThresholds(p.tones.length);
@@ -936,18 +965,25 @@ function init() {
   bindNumber('min-mask', 'minMaskMm', { min: 0, max: 2 });
   bindNumber('min-silk', 'minSilkMm', { min: 0, max: 2 });
 
-  $('preset').addEventListener('change', () => applyPreset($('preset').value));
+  $('preset').addEventListener('change', () => {
+    const v = $('preset').value;
+    if (v === 'custom') restoreCustom(); else applyPreset(v);
+  });
+  // When a button is about to become disabled while focused, move focus to its partner first.
+  const keepFocus = (from, to) => { if (document.activeElement === $(from) && $(from).disabled) $(to).focus(); };
   $('tone-add').addEventListener('click', () => {
     if (p.tones.length >= MAX_TONES) return;
     p.tones.push({ bits: 0 });
     p.thresholds = evenThresholds(p.tones.length);
     markCustom(); renderTones(); saveSettings(); schedule();
+    keepFocus('tone-add', 'tone-remove');
   });
   $('tone-remove').addEventListener('click', () => {
     if (p.tones.length <= MIN_TONES) return;
     p.tones.pop();
     p.thresholds = evenThresholds(p.tones.length);
     markCustom(); renderTones(); saveSettings(); schedule();
+    keepFocus('tone-remove', 'tone-add');
   });
   $('th-even').addEventListener('click', () => { p.thresholds = evenThresholds(p.tones.length); renderTones(); saveSettings(); schedule(); });
   $('th-equalize').disabled = true;
@@ -983,6 +1019,8 @@ function init() {
     $('side-tag').textContent = state.side === 'top' ? 'Top' : 'Bottom';
   });
   $('layer-dialog-close').addEventListener('click', () => $('layer-dialog').close());
+  // Browsers leave a partly visible thumbnail where it is when it gets focus; bring it fully into view.
+  document.querySelector('.strip').addEventListener('focusin', (e) => e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
   $('layer-dialog').addEventListener('click', (e) => { if (e.target === $('layer-dialog')) $('layer-dialog').close(); });
   $('reset-view').addEventListener('click', () => preview.resetCamera());
   setView({});
@@ -1015,6 +1053,11 @@ function init() {
   const syncBar = () => document.documentElement.style.setProperty('--statusbar-h', `${Math.ceil(bar.getBoundingClientRect().height)}px`);
   if ('ResizeObserver' in window) new ResizeObserver(syncBar).observe(bar);
   syncBar();
+  // and the export dock height, so focused controls in the settings column stay above it
+  const dock = document.querySelector('.export-dock');
+  const syncDock = () => document.documentElement.style.setProperty('--dock-h', `${Math.ceil(dock.getBoundingClientRect().height)}px`);
+  if ('ResizeObserver' in window) new ResizeObserver(syncDock).observe(dock);
+  syncDock();
 
   updateReadout();
   setStatus('Loading demo image…');

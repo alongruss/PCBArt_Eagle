@@ -19,6 +19,13 @@ test('settings: valid saved values round-trip', () => {
   assert.deepEqual(sanitizeSettings(saved), saved);
 });
 
+test('settings: saved custom tones survive while a preset is in use', () => {
+  const custom = { tones: [{ bits: 1 }, { bits: 4 }, { bits: 16 }], thresholds: [60, 120] };
+  assert.deepEqual(sanitizeSettings({ params: { custom } }).params.custom, custom);
+  assert.equal('custom' in sanitizeSettings({ params: { custom: { tones: 'x' } } }).params, false);
+  assert.deepEqual(sanitizeSettings({ params: { custom: { tones: custom.tones, thresholds: ['<b>', 2] } } }).params.custom.thresholds, [85, 171]);
+});
+
 test('settings: markup in thresholds is rejected (stored XSS)', () => {
   const s = sanitizeSettings({ params: { thresholds: ['64"><img src=x onerror="alert(1)">', 85, 128, 171, 213] } });
   assert.ok(s.params.thresholds.every((v) => Number.isInteger(v)));

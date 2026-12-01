@@ -57,6 +57,12 @@ body {
 h2 { display: flex; align-items: center; font-size: 13.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink); margin: 0 0 6px; font-weight: 700; }
 h2 .sub { white-space: nowrap; text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 8px; color: var(--ink-2); font-size: 12px; }
 h3 { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 6px; font-weight: 650; }
+.skip-link { position: absolute; left: 8px; top: -60px; z-index: 10; padding: 8px 12px; border-radius: 6px; background: var(--accent); color: var(--accent-ink); font-weight: 650; text-decoration: none; }
+.skip-link:focus { top: 8px; outline: 2px solid var(--ink); outline-offset: 2px; }
+#steps:focus, #viewer:focus { outline: none; }
+fieldset.subgroup { border: 0; border-top: 1px dashed var(--line); margin: 14px 0 0; padding: 12px 0 0; min-width: 0; }
+fieldset.subgroup > legend { padding: 0; float: left; width: 100%; }
+fieldset.subgroup > legend + * { clear: both; }
 .noscript { margin: 0; padding: 12px 16px; background: var(--warn-bg); color: var(--ink); border-bottom: 1px solid var(--line); }
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
 /* step badge: a round copper pad */
@@ -110,6 +116,8 @@ h3 { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color:
   grid-template-areas: "controls viewer" "controls strip";
 }
 .quick-open { display: none; }
+/* keep keyboard focus clear of the sticky export dock */
+.controls { scroll-padding-bottom: calc(var(--dock-h, 140px) + 8px); }
 .controls { grid-area: controls; container: controls / inline-size; display: flex; flex-direction: column; overflow-y: auto; border-right: 1px solid var(--line); background: var(--panel); }
 @media (prefers-reduced-motion: no-preference) { html, .controls { scroll-behavior: smooth; } }
 .step { scroll-margin-top: 8px; }
@@ -277,12 +285,14 @@ input[type="checkbox"] { accent-color: var(--accent); }
 /* short laptop screens: keep the tone matrix in view above the export dock */
 @media (min-width: 720px) and (min-height: 501px) and (max-height: 800px) {
   .export-dock { padding: 10px 16px; }
-  .export-dock > .hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
+  .export-dock > .hint { margin: 2px 0 6px; }
+  .export-dock > .hint .note-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .other-exports { margin-top: 8px; }
 }
 .btn-sep { width: 1px; align-self: stretch; margin: 3px 2px; background: var(--line); }
 
-.warnings:empty { display: none; }
+/* empty note lists stay in the page (so the first note is announced) but take no space */
+.warnings:empty { margin: 0; }
 .warnings { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .warnings li { background: var(--warn-bg); color: var(--warn); border-radius: 6px; padding: 7px 10px; font-size: 12.5px; }
 .warnings li.info { background: var(--panel-2); color: var(--ink-2); }
@@ -290,6 +300,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 /* viewer */
 .three { position: absolute; inset: 0; }
 .three canvas { display: block; }
+.three canvas:focus-visible { outline: 2px solid var(--viewer-focus); outline-offset: -4px; }
 .view-bar {
   position: absolute; left: 12px; right: 12px; top: 12px; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
   padding: 8px 10px; border-radius: 10px; background: var(--viewer-bar); color: var(--viewer-ink); backdrop-filter: blur(6px);

@@ -12,6 +12,8 @@
   <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
 </head>
 <body>
+  <a class="skip-link" href="#steps">Skip to settings</a>
+  <a class="skip-link" href="#viewer">Skip to 3D preview</a>
   <noscript><p class="noscript">PCBArt runs in your browser and needs JavaScript. Turn it on for this page, or open it in a current Chrome, Edge, Firefox or Safari.</p></noscript>
   <header class="topbar">
     <div class="brand">
@@ -36,7 +38,7 @@
       <button class="btn" id="demo-quick" type="button">Use demo</button>
       <span class="hint touch-only">Take a photo or choose one from your library.</span>
     </div>
-    <aside class="controls" id="steps" aria-label="Settings">
+    <div class="controls" id="steps" role="region" aria-label="Settings" tabindex="-1">
       <section class="group step" id="step-image">
         <h2 id="h-image"><span class="step-num" aria-hidden="true">1</span>Image</h2>
         <p class="step-lede">Dark and light areas of your picture become copper, coloured mask, bare board and ink.</p>
@@ -53,7 +55,7 @@
         <div class="row">
           <label for="gamma" title="Above 1 darkens the middle greys; below 1 lightens them">Midtones (gamma)</label>
           <input type="range" id="gamma" min="0.3" max="3" step="0.05">
-          <output id="gamma-out" class="num" for="gamma"></output>
+          <output id="gamma-out" class="num" for="gamma" aria-hidden="true"></output>
         </div>
       </section>
 
@@ -81,8 +83,8 @@
             <button class="btn small ghost" id="tone-sort" type="button" title="Reorder rows by how bright they will look with the current preview settings">Sort by brightness</button>
           </div>
 
-          <div class="subgroup" role="group" aria-labelledby="h-mfg">
-            <h3 id="h-mfg">Manufacturing limits</h3>
+          <fieldset class="subgroup">
+            <legend><h3 id="h-mfg">Manufacturing limits</h3></legend>
             <div class="row check"><label><input type="checkbox" id="enforce"> Keep details big enough to manufacture</label></div>
             <div class="grid3">
               <label title="Smallest copper detail, in mm">Copper (mm)<input type="number" id="min-cu" min="0" max="2" step="0.01"></label>
@@ -90,7 +92,7 @@
               <label title="Smallest ink detail, in mm">Ink (mm)<input type="number" id="min-silk" min="0" max="2" step="0.01"></label>
             </div>
             <div class="row check"><label><input type="checkbox" id="clip-silk"> Remove ink that lands on mask holes</label></div>
-          </div>
+          </fieldset>
         </details>
         <ul class="warnings" id="warnings" aria-live="polite" aria-label="Manufacturing notes"></ul>
       </section>
@@ -129,7 +131,7 @@
         <h3 id="h-export" class="visually-hidden">Export</h3>
         <button class="btn primary wide" id="exp-gerber" type="button" disabled aria-describedby="export-spec gerber-note">Download Gerber .zip</button>
         <p class="export-spec num" id="export-spec"></p>
-        <p class="hint" id="gerber-note">Upload this zip to a PCB maker to order the board. <a href="#order-guide" id="order-link">How to order</a></p>
+        <p class="hint" id="gerber-note"><span class="note-text">Upload this zip to a PCB maker to order the board.</span> <a href="#order-guide" id="order-link">How to order</a></p>
         <div class="other-exports">
           <span class="hint">Other formats</span>
           <button class="btn small" id="exp-kicad" type="button" disabled title="KiCad 8 or later board file (.kicad_pcb)">KiCad</button>
@@ -137,9 +139,9 @@
           <button class="btn small ghost" id="exp-png" type="button" disabled title="Each layer as a PNG, plus the 2D and 3D previews, in a zip">PNG layers</button>
         </div>
       </div>
-    </aside>
+    </div>
 
-    <section class="viewer" aria-label="3D preview of the board">
+    <section class="viewer" id="viewer" aria-label="3D preview of the board" tabindex="-1">
       <div id="three" class="three"></div>
       <div class="view-bar" role="group" aria-labelledby="vb-title">
         <span class="vb-title" id="vb-title">Preview</span>
@@ -162,8 +164,8 @@
     </section>
 
     <section class="strip" aria-label="Layers">
-      <figure><canvas id="c-source"></canvas><figcaption>Source</figcaption></figure>
-      <figure><canvas id="c-result"></canvas><figcaption>Result (2D)</figcaption></figure>
+      <figure><canvas id="c-source" role="img" aria-label="Your picture in grey"></canvas><figcaption>Source</figcaption></figure>
+      <figure><canvas id="c-result" role="img" aria-label="Flat preview of the board"></canvas><figcaption>Result (2D)</figcaption></figure>
       <div class="layer-thumbs" id="layer-thumbs"></div>
     </section>
   </main>
@@ -177,7 +179,7 @@
   </dialog>
 
   <footer class="statusbar">
-    <span id="status" role="status" aria-live="polite">Starting…</span>
+    <span id="status" role="status">Starting…</span>
     <span id="stats" class="stats"></span>
   </footer>
 

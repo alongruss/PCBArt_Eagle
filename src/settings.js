@@ -80,6 +80,11 @@ export function sanitizeSettings(raw) {
     params.preset = has(PRESETS, sp.preset) || sp.preset === 'custom' ? sp.preset : 'custom';
     params.thresholds = sanitizeThresholds(sp.thresholds, tones.length) || evenThresholds(tones.length);
   }
+  // The user's last custom tones, kept while a preset is in use so they can return to them.
+  if (isObject(sp.custom)) {
+    const ct = sanitizeTones(sp.custom.tones);
+    if (ct) params.custom = { tones: ct, thresholds: sanitizeThresholds(sp.custom.thresholds, ct.length) || evenThresholds(ct.length) };
+  }
 
   if (MODES.includes(sv.mode)) view.mode = sv.mode;
   if (has(MASKS, sv.mask)) view.mask = sv.mask;

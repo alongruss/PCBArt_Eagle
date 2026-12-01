@@ -258,6 +258,27 @@ export function createPreview(container, opts = {}) {
   controls.addEventListener('change', requestRender);
   controls.addEventListener('start', () => { userMoved = true; requestRender(); });
 
+  // Keyboard: the canvas is focusable; arrows turn the board, + and − zoom, 0 resets.
+  canvas.tabIndex = 0;
+  canvas.setAttribute('role', 'img');
+  canvas.setAttribute('aria-label', '3D view of the board. Arrow keys turn it, plus and minus zoom, 0 resets the view.');
+  canvas.addEventListener('keydown', (e) => {
+    const step = Math.PI / 24;
+    const act = {
+      ArrowLeft: () => controls._rotateLeft(-step), ArrowRight: () => controls._rotateLeft(step),
+      ArrowUp: () => controls._rotateUp(-step), ArrowDown: () => controls._rotateUp(step),
+      '+': () => controls._dollyIn(1.15), '=': () => controls._dollyIn(1.15),
+      '-': () => controls._dollyOut(1.15), _: () => controls._dollyOut(1.15),
+      0: () => resetCamera(),
+    }[e.key];
+    if (!act || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    if (e.key !== '0') userMoved = true;
+    act();
+    controls.update();
+    requestRender();
+  });
+
   // ------------------------------------------------------------- context loss
   canvas.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
