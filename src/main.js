@@ -524,14 +524,31 @@ function stamp(d = new Date()) {
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
-function download(name, data, type) {
-  const blob = data instanceof Blob ? data : new Blob([data], { type });
+const coarsePointer = () => window.matchMedia?.('(pointer: coarse)').matches;
+
+function saveWithLink(name, blob) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url; a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 10000);
-  setStatus(`Saved ${name}.`);
+  // Phones may ask before saving; keep the link alive long enough.
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  setStatus(`Download started: ${name}`);
+}
+
+async function download(name, data, type) {
+  const blob = data instanceof Blob ? data : new Blob([data], { type });
+  // On phones and tablets, the share sheet can send the file to Files, Drive, Mail or AirDrop.
+  if (coarsePointer() && typeof File === 'function' && navigator.canShare) {
+    const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
+    if (navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: name }); setStatus(`Shared ${name}`); return; } catch (err) {
+        if (err?.name === 'AbortError') { setStatus('Sharing cancelled.'); return; }
+        // Not allowed here (for example the tap expired): fall back to a normal download.
+      }
+    }
+  }
+  saveWithLink(name, blob);
 }
 function exportJob() {
   const r = state.result;
@@ -567,12 +584,12 @@ function exportGerber() {
 function exportKicad() {
   const date = new Date();
   const base = slug(state.imageName);
-  download(`${base}-${stamp(date)}.kicad_pcb`, kicadPcb({ ...exportJob(), title: base, date }), 'text/plain');
+  download(`${base}-${stamp(date)}.kicad_pcb`, kicadPcb({ ...exportJob(), title: base, date }), 'application/octet-stream');
 }
 
 function exportEagle() {
   const date = new Date();
-  download(`${slug(state.imageName)}-${stamp(date)}.brd`, eagleBrd(exportJob()), 'application/xml');
+  download(`${slug(state.imageName)}-${stamp(date)}.brd`, eagleBrd(exportJob()), 'application/octet-stream');
 }
 
 const canvasPng = (c) => new Promise((res, rej) => c.toBlob((b) => (b ? b.arrayBuffer().then((a) => res(new Uint8Array(a))) : rej(new Error('PNG encode failed'))), 'image/png'));
@@ -742,9 +759,10 @@ function init() {
   $('reset-view').addEventListener('click', () => preview.resetCamera());
   setView({});
 
-  $('open').addEventListener('click', () => $('file').click());
+  for (const id of ['open', 'open-quick']) $(id).addEventListener('click', () => $('file').click());
   $('file').addEventListener('change', (e) => { loadFile(e.target.files[0]); e.target.value = ''; });
-  $('demo').addEventListener('click', async () => { setImage(await demoImage(), 'demo'); setStatus('Loaded demo image.'); });
+  const useDemo = async () => { if (setImage(await demoImage(), 'demo')) setStatus('Loaded demo image.'); };
+  for (const id of ['demo', 'demo-quick']) $(id).addEventListener('click', useDemo);
   $('exp-gerber').addEventListener('click', exportGerber);
   $('exp-kicad').addEventListener('click', exportKicad);
   $('exp-eagle').addEventListener('click', exportEagle);

@@ -72,6 +72,9 @@ export function createPreview(container, opts = {}) {
   controls.maxPolarAngle = Math.PI * 0.8;
   controls.minAzimuthAngle = -Math.PI * 0.4;
   controls.maxAzimuthAngle = Math.PI * 0.4;
+  // Touch: one finger scrolls the page, two fingers turn and zoom the board.
+  controls.touches = { ONE: null, TWO: THREE.TOUCH.DOLLY_ROTATE };
+  canvas.style.touchAction = 'pan-y';
 
   const hemi = new THREE.HemisphereLight('#ffffff', '#40444c', 0.35);
   const key = new THREE.DirectionalLight('#fff6e8', 2.4);

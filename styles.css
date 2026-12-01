@@ -46,7 +46,13 @@ html, body { height: 100%; margin: 0; }
 body {
   background: var(--bg); color: var(--ink);
   font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  display: grid; grid-template-rows: auto 1fr auto; min-height: 100vh;
+  display: grid; grid-template-rows: auto 1fr auto; min-height: 100vh; min-height: 100dvh;
+}
+/* touch-only and pointer-only copy */
+.touch-only { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .touch-only { display: revert; }
+  .pointer-only { display: none; }
 }
 h2 { display: flex; align-items: center; font-size: 13.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink); margin: 0 0 6px; font-weight: 700; }
 h2 .sub { white-space: nowrap; text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 8px; color: var(--ink-2); font-size: 12px; }
@@ -103,6 +109,7 @@ h3 { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color:
   grid-template-rows: 1fr auto;
   grid-template-areas: "controls viewer" "controls strip";
 }
+.quick-open { display: none; }
 .controls { grid-area: controls; container: controls / inline-size; display: flex; flex-direction: column; overflow-y: auto; border-right: 1px solid var(--line); background: var(--panel); }
 @media (prefers-reduced-motion: no-preference) { html, .controls { scroll-behavior: smooth; } }
 .step { scroll-margin-top: 8px; }
@@ -209,8 +216,28 @@ input[type="checkbox"] { accent-color: var(--accent); }
 }
 #step-tones .row.buttons { gap: 5px; }
 #step-tones .row.buttons .btn.small { padding: 4px 7px; }
+/* touch screens: 16px text (no zoom on focus) and finger-sized targets */
+@media (pointer: coarse) {
+  input[type="number"], select { font-size: 16px; min-height: 44px; }
+  .btn, .btn.small { min-height: 44px; }
+  .seg button { min-height: 42px; }
+  .flow a { min-height: 40px; }
+  .row.check label { min-height: 40px; display: inline-flex; align-items: center; gap: 6px; }
+  .row.check input[type="checkbox"] { width: 20px; height: 20px; }
+  input[type="range"] { min-height: 32px; }
+  .matrix { --cell: clamp(28px, 9.5cqw, 36px); }
+  .cell { height: 40px; }
+  /* narrow panel: name and band, then a full-width slider, then the cells */
+  @container controls (max-width: 400px) {
+    .tone { grid-template-rows: auto auto auto; row-gap: 4px; padding: 6px 0; }
+    .swatch { grid-row: 1 / 4; }
+    .tone .th { grid-column: 2 / -1; grid-row: 2; height: 32px; }
+    .tone .th-end { line-height: 32px; }
+    .cell, .tone > .divider { grid-row: 3; }
+  }
+}
 /* short laptop screens: keep the tone matrix in view above the export dock */
-@media (min-width: 861px) and (max-height: 800px) {
+@media (min-width: 720px) and (min-height: 501px) and (max-height: 800px) {
   .export-dock { padding: 10px 16px; }
   .export-dock > .hint { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
   .other-exports { margin-top: 8px; }
@@ -263,22 +290,31 @@ body.dragging .viewer::after { content: "Drop image"; position: absolute; inset:
 .layer-thumbs { display: flex; gap: 12px; }
 
 /* status */
-.statusbar { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 6px 16px; border-top: 1px solid var(--line);
+.statusbar { display: flex; justify-content: space-between; gap: 16px; border-top: 1px solid var(--line);
+  padding: 6px max(16px, env(safe-area-inset-right, 0px)) max(6px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
   background: var(--panel); font-size: 12px; color: var(--ink-2); }
-.stats { font-family: var(--mono); }
+#status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stats { font-family: var(--mono); white-space: nowrap; }
+.gesture-hint { position: absolute; left: 14px; bottom: 12px; margin: 0; font-size: 12px; color: var(--viewer-tag);
+  background: var(--viewer-tag-bg); padding: 3px 8px; border-radius: 5px; pointer-events: none; }
 #status[data-kind="error"] { color: var(--error); font-weight: 600; }
 
-@media (max-width: 860px) {
+/* single column: phones (portrait and landscape) and narrow windows; two panes from 720 px wide */
+@media (max-width: 719px), (max-height: 500px) {
   /* the document scrolls; no inner scroll boxes */
   html, body { height: auto; }
   /* keep focused controls clear of the sticky status bar */
   html { scroll-padding-bottom: calc(var(--statusbar-h, 44px) + 8px); }
   body { display: block; min-height: 0; }
-  .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "viewer" "controls" "strip"; }
+  .layout { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; grid-template-areas: "quick" "viewer" "controls" "strip"; }
+  .quick-open { grid-area: quick; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 16px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .quick-open .hint { flex: 1 1 160px; }
+  #step-image .row.buttons.start { display: none; }
   .controls { overflow: visible; border-right: 0; border-top: 1px solid var(--line); }
   .export-dock { position: static; box-shadow: none; margin-top: 0; }
   .viewer { display: flex; flex-direction: column; min-height: 0; }
-  .three { position: relative; height: 55vh; min-height: 260px; }
+  .three { position: relative; height: 42vh; height: 42svh; min-height: 220px; }
+  .stats { display: none; }
   .view-bar { position: static; width: auto; max-width: none; border-radius: 0; backdrop-filter: none; background: var(--viewer-bar-solid); padding: 10px 16px; }
   .side-tag { top: 12px; bottom: auto; }
   .flow { margin-left: 0; flex-basis: 100%; }
@@ -287,6 +323,10 @@ body.dragging .viewer::after { content: "Drop image"; position: absolute; inset:
   .layer-thumbs { display: contents; }
   .strip figure { min-width: 0; }
   .strip canvas { width: 100%; height: auto; max-width: none; aspect-ratio: 3 / 2; object-fit: contain; }
+}
+/* landscape phones: keep the board visible without filling the whole height */
+@media (max-height: 500px) and (orientation: landscape) {
+  .three { height: 62vh; height: 62svh; min-height: 180px; }
 }
 @media (max-width: 420px) {
   .tagline { flex-basis: 100%; }

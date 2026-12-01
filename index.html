@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-kaEog0AsPo4/9apXRMvp5eF3zpfBg9ltlJNNm2KUPio='; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' data: blob:; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <title>PCBArt</title>
   <meta name="description" content="Turn an image into a manufacturable PCB: tones become stacks of copper, solder mask and silkscreen. Exports Gerber, KiCad and Eagle.">
@@ -30,6 +30,12 @@
   </header>
 
   <main class="layout">
+    <!-- phones: the first step sits above the board so it is on the first screen -->
+    <div class="quick-open" role="group" aria-label="Choose an image">
+      <button class="btn primary" id="open-quick" type="button">Open image…</button>
+      <button class="btn" id="demo-quick" type="button">Use demo</button>
+      <span class="hint touch-only">Take a photo or choose one from your library.</span>
+    </div>
     <aside class="controls" id="steps" aria-label="Settings">
       <section class="group step" id="step-image">
         <h2 id="h-image"><span class="step-num" aria-hidden="true">1</span>Image</h2>
@@ -38,7 +44,8 @@
           <button class="btn primary" id="open" type="button">Open image…</button>
           <button class="btn" id="demo" type="button">Use demo</button>
           <input type="file" id="file" accept="image/*" hidden>
-          <span class="hint drop-hint">or drop / paste an image anywhere on the page</span>
+          <span class="hint drop-hint pointer-only">or drop / paste an image anywhere on the page</span>
+          <span class="hint drop-hint touch-only">Take a photo or choose one from your library.</span>
         </div>
         <div class="row check"><label><input type="checkbox" id="invert"> Invert</label>
           <label><input type="checkbox" id="dither"> Dither (Floyd–Steinberg)</label></div>
@@ -128,8 +135,9 @@
         <p class="vb-note" id="vb-note">Mask and finish are preview only — pick them on the fab’s order form.</p>
       </div>
       <div class="side-tag" id="side-tag">Top</div>
+      <p class="gesture-hint touch-only" aria-hidden="true">Use two fingers to turn the board</p>
       <div class="empty" id="empty">
-        <p><strong>No image yet.</strong> Use <em>Open image</em>, or drop / paste one anywhere.</p>
+        <p><strong>No image yet.</strong> Use <em>Open image</em> or <em>Use demo</em>.</p>
       </div>
     </section>
 
