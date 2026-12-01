@@ -22,14 +22,32 @@ function dosDateTime(d) {
   return { time, date };
 }
 
-export function zip(files, when = new Date()) {
+const STORED = 0, DEFLATED = 8;
+
+/** Raw DEFLATE using the platform's CompressionStream, or null where it isn't available. */
+async function deflateRaw(bytes) {
+  if (typeof CompressionStream !== 'function') return null;
+  try {
+    const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  } catch { return null; }
+}
+
+/**
+ * Build a zip archive. Entries are deflated when the platform supports it and it helps;
+ * otherwise they are stored. files: [{ name, data: string | Uint8Array }]
+ */
+export async function zip(files, when = new Date(), { compress = true } = {}) {
   const enc = new TextEncoder();
   const { time, date } = dosDateTime(when);
-  const entries = files.map((f) => {
+  const entries = [];
+  for (const f of files) {
     const name = enc.encode(f.name);
-    const data = typeof f.data === 'string' ? enc.encode(f.data) : f.data;
-    return { name, data, crc: crc32(data) };
-  });
+    const raw = typeof f.data === 'string' ? enc.encode(f.data) : f.data;
+    const packed = compress && raw.length > 64 ? await deflateRaw(raw) : null;
+    const useDeflate = packed && packed.length < raw.length;
+    entries.push({ name, crc: crc32(raw), size: raw.length, method: useDeflate ? DEFLATED : STORED, data: useDeflate ? packed : raw });
+  }
 
   let size = 22;
   for (const e of entries) size += 30 + e.name.length + e.data.length + 46 + e.name.length;
@@ -43,12 +61,12 @@ export function zip(files, when = new Date()) {
     dv.setUint32(o, 0x04034b50, true);
     dv.setUint16(o + 4, 20, true);       // version needed
     dv.setUint16(o + 6, 0x0800, true);   // UTF-8 names
-    dv.setUint16(o + 8, 0, true);        // stored
+    dv.setUint16(o + 8, e.method, true);
     dv.setUint16(o + 10, time, true);
     dv.setUint16(o + 12, date, true);
     dv.setUint32(o + 14, e.crc, true);
-    dv.setUint32(o + 18, e.data.length, true);
-    dv.setUint32(o + 22, e.data.length, true);
+    dv.setUint32(o + 18, e.data.length, true); // compressed size
+    dv.setUint32(o + 22, e.size, true);        // uncompressed size
     dv.setUint16(o + 26, e.name.length, true);
     dv.setUint16(o + 28, 0, true);
     buf.set(e.name, o + 30);
@@ -62,12 +80,12 @@ export function zip(files, when = new Date()) {
     dv.setUint16(o + 4, 20, true);       // version made by
     dv.setUint16(o + 6, 20, true);
     dv.setUint16(o + 8, 0x0800, true);
-    dv.setUint16(o + 10, 0, true);
+    dv.setUint16(o + 10, e.method, true);
     dv.setUint16(o + 12, time, true);
     dv.setUint16(o + 14, date, true);
     dv.setUint32(o + 16, e.crc, true);
     dv.setUint32(o + 20, e.data.length, true);
-    dv.setUint32(o + 24, e.data.length, true);
+    dv.setUint32(o + 24, e.size, true);
     dv.setUint16(o + 28, e.name.length, true);
     dv.setUint16(o + 30, 0, true);
     dv.setUint16(o + 32, 0, true);

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { inflateRawSync } from 'node:zlib';
 import { gerberFiles, gerberLayer } from '../src/export/gerber.js';
 import { kicadPcb } from '../src/export/kicad.js';
 import { eagleBrd } from '../src/export/eagle.js';
@@ -61,11 +62,29 @@ test('eagle: Y up, dimension outline, rect layers', () => {
   for (const n of [16, 29, 30, 21, 22]) assert.match(txt, new RegExp(`<rectangle [^>]*layer="${n}"/>`));
 });
 
-test('zip: crc32 check value and structure', () => {
+test('zip: crc32 check value and structure', async () => {
   assert.equal(crc32(new TextEncoder().encode('123456789')), 0xcbf43926);
-  const z = zip([{ name: 'a.txt', data: 'hello' }, { name: 'b.bin', data: Uint8Array.from([1, 2, 3]) }], date);
+  const z = await zip([{ name: 'a.txt', data: 'hello' }, { name: 'b.bin', data: Uint8Array.from([1, 2, 3]) }], date);
   const dv = new DataView(z.buffer);
   assert.equal(dv.getUint32(0, true), 0x04034b50);
   assert.equal(dv.getUint32(z.length - 22, true), 0x06054b50);
   assert.equal(dv.getUint16(z.length - 22 + 10, true), 2);
+});
+
+test('zip: large entries are deflated and round-trip', async () => {
+  const text = 'G36*\nX1000000Y1000000D02*\n'.repeat(2000);
+  const z = await zip([{ name: 'layer.gtl', data: text }], date);
+  const dv = new DataView(z.buffer);
+  assert.equal(dv.getUint16(8, true), 8, 'method is deflate');
+  const csize = dv.getUint32(18, true), usize = dv.getUint32(22, true), nameLen = dv.getUint16(26, true);
+  assert.equal(usize, text.length);
+  assert.ok(csize < usize / 10, `compressed ${csize} of ${usize}`);
+  const body = z.subarray(30 + nameLen, 30 + nameLen + csize);
+  assert.equal(inflateRawSync(body).toString(), text);
+  assert.equal(crc32(new TextEncoder().encode(text)), dv.getUint32(14, true));
+});
+
+test('zip: compress:false stores entries', async () => {
+  const z = await zip([{ name: 'a.txt', data: 'x'.repeat(500) }], date, { compress: false });
+  assert.equal(new DataView(z.buffer).getUint16(8, true), 0);
 });

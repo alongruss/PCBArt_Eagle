@@ -3,7 +3,7 @@ import {
 } from './tones.js';
 import { equalizedThresholds, minFeaturePx } from './pipeline.js';
 import { sanitizeSettings, MIN_TONES, MAX_TONES } from './settings.js';
-import { gerberFiles } from './export/gerber.js';
+import { gerberFiles, GERBER_LAYERS } from './export/gerber.js';
 import { kicadPcb } from './export/kicad.js';
 import { eagleBrd } from './export/eagle.js';
 import { zip } from './export/zip.js';
@@ -231,6 +231,7 @@ function onResult(r) {
   for (const id of ['exp-gerber', 'exp-kicad', 'exp-eagle', 'exp-png']) $(id).disabled = false;
   $('th-equalize').disabled = false;
   renderWarnings(r);
+  renderOrderGuide();
 }
 
 function drawGray(canvas, gray, w, h) {
@@ -483,6 +484,7 @@ function setView(patch) {
   preview.setView(state.view);
   updateToneLabels();
   drawResult2D();
+  renderOrderGuide();
   saveSettings();
 }
 
@@ -555,30 +557,114 @@ function exportJob() {
   return { rects: r.rects, layerIds: LAYER_IDS, w: r.w, h: r.h, pitchMm: r.meta.pitchMm, marginMm: r.meta.marginMm, thicknessMm: r.meta.thicknessMm };
 }
 
-function exportGerber() {
+// ---------------------------------------------------------------- ordering
+
+const FILE_ROLES = {
+  fcu: 'top copper', bcu: 'bottom copper', fmask: 'top solder mask (drawn areas are openings)', bmask: 'bottom solder mask (drawn areas are openings)',
+  fsilk: 'top silkscreen (ink)', bsilk: 'bottom silkscreen (ink)',
+};
+function zipManifest(base) {
+  return [
+    ...LAYER_IDS.map((id) => [`${base}-${GERBER_LAYERS[id].file}.${GERBER_LAYERS[id].ext}`, FILE_ROLES[id]]),
+    [`${base}-Edge_Cuts.gm1`, 'board outline'],
+    [`${base}.drl`, 'drill file, empty on purpose: no holes'],
+    ['README.txt', 'order notes for you and the PCB maker'],
+  ];
+}
+
+const inkColour = (maskKey) => (MASKS[maskKey].silk === '#1b1b1b' ? 'Black' : 'White');
+const bottomCopperEmpty = (r) => r && r.stats.rectCounts[LAYER_IDS.indexOf('bcu')] === 0;
+
+function orderChoices() {
+  const v = state.view, p = state.params;
+  const finish = v.finish === 'enig'
+    ? 'ENIG for the gold look in your preview (usually costs extra), or HASL for a cheaper silver finish'
+    : 'HASL for the silver look in your preview, or ENIG for gold (usually costs extra)';
+  return [
+    ['Layers', '2'],
+    ['Thickness', `${p.thicknessMm.toFixed(1)} mm`],
+    ['Solder mask colour', `${MASKS[v.mask].label}, as in your preview`],
+    ['Surface finish', finish],
+    ['Silkscreen colour', inkColour(v.mask)],
+    ['Order number', '“Remove” or “Specify a location”. Otherwise some makers print a code on your art.'],
+  ];
+}
+
+function renderOrderGuide() {
+  const r = state.result;
+  if (r) {
+    const g = boardGeometry(r.meta);
+    const parts = ['2-layer', `${g.widthMm.toFixed(1)} × ${g.heightMm.toFixed(1)} mm`, `${r.meta.thicknessMm.toFixed(1)} mm thick`, 'no holes'];
+    if (bottomCopperEmpty(r)) parts.push('bottom copper empty');
+    $('export-spec').textContent = parts.join(' · ');
+  }
+  $('order-choices').replaceChildren(...orderChoices().map(([k, v]) => {
+    const li = document.createElement('li');
+    const b = document.createElement('b');
+    b.textContent = `${k}: `;
+    li.append(b, v);
+    return li;
+  }));
+  $('zip-files').replaceChildren(...zipManifest(slug(state.imageName)).map(([name, role]) => {
+    const li = document.createElement('li');
+    const code = document.createElement('code');
+    code.textContent = name;
+    const span = document.createElement('span');
+    span.textContent = ` ${role}`;
+    li.append(code, span);
+    return li;
+  }));
+}
+
+function readmeText(base, job, date) {
+  const g = boardGeometry(job);
+  const v = state.view;
+  const r = state.result;
+  const pad = (s) => s.padEnd(22);
+  const notes = [
+    '  - This is a decorative art board: no nets, no components, no electrical test needed.',
+    '  - Solder mask files are negative: drawn areas are openings. Openings over bare',
+    '    board (no copper) are intentional.',
+  ];
+  if (bottomCopperEmpty(r)) {
+    notes.push('  - The bottom copper layer is empty on purpose. Please still make a 2-layer board',
+      '    so the bottom solder mask and silkscreen are produced.');
+  }
+  return [
+    `PCBArt ${VERSION} - Gerber package for an art board`,
+    'Made with https://alongruss.github.io/PCBArt_Eagle/',
+    '',
+    'Board',
+    `  ${pad('Size:')}${g.widthMm.toFixed(2)} x ${g.heightMm.toFixed(2)} mm`,
+    `  ${pad('Layers:')}2 (top and bottom copper)`,
+    `  ${pad('Thickness:')}${job.thicknessMm.toFixed(1)} mm`,
+    `  ${pad('Copper weight:')}1 oz (35 um)`,
+    `  ${pad('Holes:')}none - the drill file is empty on purpose`,
+    '',
+    'Order with (choose these on the order form)',
+    `  ${pad('Solder mask colour:')}${MASKS[v.mask].label}`,
+    `  ${pad('Surface finish:')}${FINISHES[v.finish].label}`,
+    `  ${pad('Silkscreen colour:')}${inkColour(v.mask)}`,
+    `  ${pad('Order number:')}remove it, or specify a location off the art`,
+    '',
+    'Notes for the PCB maker',
+    ...notes,
+    '',
+    'Files',
+    ...zipManifest(base).map(([name, role]) => `  ${name.padEnd(Math.max(28, base.length + 20))}${role}`),
+    '',
+    `Generated ${date.toISOString()}`,
+    '',
+  ].join('\n');
+}
+
+async function exportGerber() {
   const date = new Date();
   const base = slug(state.imageName);
   const job = exportJob();
   const files = gerberFiles({ base, ...job, date });
-  const g = boardGeometry(job);
-  const v = state.view;
-  files.push({
-    name: 'README.txt',
-    data: [
-      `PCBArt Web ${VERSION} - Gerber package`,
-      '',
-      `Board:      ${g.widthMm.toFixed(2)} x ${g.heightMm.toFixed(2)} mm, 2 layers, ${job.thicknessMm} mm thick, no holes`,
-      `Preview:    ${MASKS[v.mask].label} solder mask, ${FINISHES[v.finish].label} finish`,
-      '',
-      'Files:',
-      ...files.map((f) => `  ${f.name}`),
-      '',
-      'Solder mask files are negative: drawn areas are openings.',
-      `Generated ${date.toISOString()}`,
-      '',
-    ].join('\n'),
-  });
-  download(`${base}-gerber-${stamp(date)}.zip`, zip(files, date), 'application/zip');
+  files.push({ name: 'README.txt', data: readmeText(base, job, date) });
+  await download(`${base}-gerber-${stamp(date)}.zip`, await zip(files, date), 'application/zip');
 }
 
 function exportKicad() {
@@ -611,7 +697,7 @@ async function exportPngs() {
     const shot = await fetch(shotUrl).then((x) => x.arrayBuffer());
     files.push({ name: `${base}-preview-3d.png`, data: new Uint8Array(shot) });
   }
-  download(`${base}-layers-${stamp(date)}.zip`, zip(files, date), 'application/zip');
+  await download(`${base}-png-layers-${stamp(date)}.zip`, await zip(files, date), 'application/zip');
 }
 
 // ---------------------------------------------------------------- wiring
@@ -705,7 +791,7 @@ function init() {
   const onToggle = (id, key) => $(id).addEventListener('change', () => { p[key] = $(id).checked; saveSettings(); schedule(); });
   onToggle('invert', 'invert'); onToggle('dither', 'dither'); onToggle('enforce', 'enforceMin'); onToggle('clip-silk', 'clipSilk');
   $('gamma').addEventListener('input', () => { p.gamma = Number($('gamma').value); $('gamma-out').textContent = p.gamma.toFixed(2); saveSettings(); schedule(); });
-  $('thickness').addEventListener('change', () => { p.thicknessMm = Number($('thickness').value); saveSettings(); schedule(); });
+  $('thickness').addEventListener('change', () => { p.thicknessMm = Number($('thickness').value); renderOrderGuide(); saveSettings(); schedule(); });
 
   bindNumber('width', 'widthMm', { min: 10, max: 500 });
   bindNumber('grid', 'gridPx', { min: 50, max: 2000, resample: true });
@@ -763,7 +849,8 @@ function init() {
   $('file').addEventListener('change', (e) => { loadFile(e.target.files[0]); e.target.value = ''; });
   const useDemo = async () => { if (setImage(await demoImage(), 'demo')) setStatus('Loaded demo image.'); };
   for (const id of ['demo', 'demo-quick']) $(id).addEventListener('click', useDemo);
-  $('exp-gerber').addEventListener('click', exportGerber);
+  $('exp-gerber').addEventListener('click', () => exportGerber().catch(reportError));
+  $('order-link').addEventListener('click', () => { $('order-guide').open = true; });
   $('exp-kicad').addEventListener('click', exportKicad);
   $('exp-eagle').addEventListener('click', exportEagle);
   $('exp-png').addEventListener('click', () => exportPngs().catch((e) => setStatus(`PNG export failed: ${e.message}`, 'error')));

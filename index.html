@@ -104,17 +104,31 @@
           </label>
         </div>
         <p class="readout" id="board-readout"></p>
+        <details class="order-guide" id="order-guide">
+          <summary>How to order this board</summary>
+          <ol>
+            <li>Download the Gerber zip below.</li>
+            <li>Upload it to a PCB maker’s instant-quote page, for example JLCPCB, PCBWay, OSH Park or Aisler. They read the size from the files.</li>
+            <li>On their order form, choose:
+              <ul class="order-choices" id="order-choices"></ul>
+            </li>
+            <li>Small boards usually cost about the price of a lunch for five, plus shipping, and arrive in one to three weeks. Boards over 100 × 100 mm, ENIG and unusual mask colours cost more.</li>
+          </ol>
+          <p class="zip-head">What’s in the zip</p>
+          <ul class="zip-files" id="zip-files"></ul>
+        </details>
       </section>
 
       <div class="export-dock" role="group" aria-labelledby="h-export">
         <h3 id="h-export" class="visually-hidden">Export</h3>
-        <button class="btn primary wide" id="exp-gerber" disabled aria-describedby="gerber-note">Download Gerber .zip</button>
-        <p class="hint" id="gerber-note">Upload this zip to any PCB fab to order the board.</p>
+        <button class="btn primary wide" id="exp-gerber" type="button" disabled aria-describedby="export-spec gerber-note">Download Gerber .zip</button>
+        <p class="export-spec num" id="export-spec"></p>
+        <p class="hint" id="gerber-note">Upload this zip to a PCB maker to order the board. <a href="#order-guide" id="order-link">How to order</a></p>
         <div class="other-exports">
           <span class="hint">Other formats</span>
-          <button class="btn small" id="exp-kicad" disabled title="KiCad 8+ board file">KiCad</button>
-          <button class="btn small" id="exp-eagle" disabled title="Legacy Eagle board (Fusion, KiCad and Altium import it)">Eagle .brd</button>
-          <button class="btn small ghost" id="exp-png" disabled title="Each layer as PNG, plus previews">PNG layers</button>
+          <button class="btn small" id="exp-kicad" type="button" disabled title="KiCad 8 or later board file (.kicad_pcb)">KiCad</button>
+          <button class="btn small" id="exp-eagle" type="button" disabled title="Legacy Eagle board for Fusion Electronics. For KiCad, use the KiCad file.">Eagle .brd</button>
+          <button class="btn small ghost" id="exp-png" type="button" disabled title="Each layer as a PNG, plus the 2D and 3D previews, in a zip">PNG layers</button>
         </div>
       </div>
     </aside>

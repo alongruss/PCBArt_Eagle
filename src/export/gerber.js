@@ -17,6 +17,7 @@ function header(func, polarity, date) {
   return [
     `%TF.GenerationSoftware,PCBArt,PCBArt Web,${VERSION}*%`,
     `%TF.CreationDate,${date}*%`,
+    '%TF.Part,Single*%',
     '%TF.SameCoordinates,Original*%',
     `%TF.FileFunction,${func}*%`,
     `%TF.FilePolarity,${polarity}*%`,
@@ -56,7 +57,7 @@ export function gerberProfile(g, date = new Date()) {
 
 // Excellon file with no holes; some fab uploaders insist on a drill file.
 export function emptyDrill() {
-  return ['M48', `; PCBArt Web ${VERSION} - board has no holes`, 'FMAT,2', 'METRIC', '%', 'G90', 'G05', 'M30', ''].join('\n');
+  return ['M48', `; PCBArt ${VERSION} - board has no holes`, '; #@! TF.FileFunction,NonPlated,1,2,NPTH', 'FMAT,2', 'METRIC', '%', 'G90', 'G05', 'M30', ''].join('\n');
 }
 
 /** All files for a Gerber package: [{ name, data }]. */
