@@ -1,5 +1,5 @@
 import {
-  VERSION, LAYERS, PRESETS, MASKS, FINISHES, evenThresholds, apparentColor, apparentBrightness, bitsLabel,
+  VERSION, LAYERS, PRESETS, MASKS, FINISHES, evenThresholds, apparentColor, apparentBrightness,
 } from './tones.js';
 import { equalizedThresholds, minFeaturePx } from './pipeline.js';
 import { sanitizeSettings, MIN_TONES, MAX_TONES } from './settings.js';
@@ -17,11 +17,26 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 const KNOWN_NAMES = new Map();
 for (const p of Object.values(PRESETS)) for (const t of p.tones) if (!KNOWN_NAMES.has(t.bits)) KNOWN_NAMES.set(t.bits, t.name);
-function toneName(bits) {
-  const pr = PRESETS[state.params.preset];
-  const own = pr && pr.tones.find((t) => t.bits === bits);
-  return own ? own.name : KNOWN_NAMES.get(bits) || bitsLabel(bits);
+/** Plain name for a layer combination that no preset names, e.g. "Top copper + Bottom ink". */
+function layersName(bits) {
+  const on = LAYERS.filter((l) => bits & l.bit).map((l) => l.title);
+  return on.length ? on.join(' + ') : 'Mask on both sides';
 }
+function toneName(bits) {
+  const pr = Object.hasOwn(PRESETS, state.params.preset) ? PRESETS[state.params.preset] : null;
+  const own = pr && pr.tones.find((t) => t.bits === bits);
+  return own ? own.name : KNOWN_NAMES.get(bits) || layersName(bits);
+}
+
+// Named looks: a tone preset plus the preview's lighting, mask colour and finish.
+const LOOKS = [
+  { id: 'gold-green', label: 'Gold on green', preset: 'front', mask: 'green', finish: 'enig' },
+  { id: 'silver-black', label: 'Silver on black', preset: 'front', mask: 'matteblack', finish: 'hasl' },
+  { id: 'gold-purple', label: 'Gold on purple', preset: 'front', mask: 'purple', finish: 'enig' },
+  { id: 'gold-blue', label: 'Gold on blue', preset: 'front', mask: 'blue', finish: 'enig' },
+  { id: 'ink-white', label: 'Black ink on white', preset: 'front', mask: 'white', finish: 'hasl' },
+  { id: 'glow', label: 'Backlit glow', preset: 'backlit', mask: 'green', finish: 'enig' },
+];
 
 // ---------------------------------------------------------------- state
 
@@ -55,6 +70,19 @@ function setStatus(msg, kind = '') {
   const el = $('status');
   el.textContent = msg;
   el.dataset.kind = kind;
+  if (kind === 'error') showError(msg);
+}
+
+// Errors also appear next to step 1 and stay until the next image loads.
+function showError(msg) {
+  const box = $('image-error');
+  box.textContent = msg;
+  box.hidden = false;
+}
+function clearError() {
+  const box = $('image-error');
+  box.hidden = true;
+  box.textContent = '';
 }
 
 // ---------------------------------------------------------------- worker
@@ -95,11 +123,18 @@ worker.onmessage = (e) => {
   busy = false;
   clearTimeout(processingTimer);
   const r = e.data;
-  if (!r.ok) setStatus(`Processing failed: ${r.error.split('\n')[0]}`, 'error');
-  else if (inflight && r.gen === inflight.gen) onResult({ ...r, meta: inflight.meta });
+  if (!r.ok) {
+    console.error(r.error);
+    if (inflight && r.gen === inflight.gen) setStatus('Couldn’t process this image. Try a lower Detail (pixels across) or a smaller image.', 'error');
+  } else if (inflight && r.gen === inflight.gen) onResult({ ...r, meta: inflight.meta });
   if (pending) dispatch();
 };
-worker.onerror = (e) => { busy = false; clearTimeout(processingTimer); setStatus(`Worker error: ${e.message}`, 'error'); };
+worker.onerror = (e) => {
+  busy = false;
+  clearTimeout(processingTimer);
+  console.error(e);
+  setStatus('The image processor didn’t start. Reload the page; if it keeps happening, try a current Chrome, Edge, Firefox or Safari.', 'error');
+};
 
 // ---------------------------------------------------------------- image input
 
@@ -156,6 +191,7 @@ function setImage(bitmap, name) {
   }
   if (previous && previous !== bitmap) previous.close?.();
   if (!$('empty').classList.contains('no-3d')) $('empty').hidden = true;
+  clearError();
   schedule();
   return true;
 }
@@ -226,7 +262,8 @@ function onResult(r) {
   preview.update(previewArgs());
 
   const total = r.stats.rectCounts.reduce((a, b) => a + b, 0);
-  $('stats').textContent = `${r.stats.ms.toFixed(0)} ms · ${total.toLocaleString()} rects · ${geom.widthMm.toFixed(1)}×${geom.heightMm.toFixed(1)} mm`;
+  $('stats').textContent = `${geom.widthMm.toFixed(1)} × ${geom.heightMm.toFixed(1)} mm`;
+  $('stats').title = `${total.toLocaleString()} shapes, processed in ${r.stats.ms.toFixed(0)} ms`;
   setStatus('Ready.');
   for (const id of ['exp-gerber', 'exp-kicad', 'exp-eagle', 'exp-png']) $(id).disabled = false;
   $('th-equalize').disabled = false;
@@ -264,12 +301,31 @@ const THUMB_COLORS = { fcu: [208, 138, 74], bcu: [208, 138, 74], fmask: [90, 160
 
 function buildLayerThumbs() {
   const host = $('layer-thumbs');
-  host.innerHTML = '';
+  host.replaceChildren();
   for (const l of LAYERS) {
     const fig = document.createElement('figure');
-    fig.innerHTML = `<canvas data-layer="${l.id}" title="${l.title}"></canvas><figcaption>${l.label}</figcaption>`;
-    host.appendChild(fig);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'thumb';
+    btn.setAttribute('aria-label', `Enlarge ${l.title}`);
+    const canvas = document.createElement('canvas');
+    canvas.dataset.layer = l.id;
+    btn.append(canvas);
+    btn.addEventListener('click', () => openLayer(l));
+    const cap = document.createElement('figcaption');
+    cap.textContent = l.title;
+    fig.append(btn, cap);
+    host.append(fig);
   }
+}
+
+function openLayer(l) {
+  const r = state.result;
+  if (!r) return;
+  const i = LAYERS.indexOf(l);
+  $('layer-dialog-title').textContent = `${l.title} (${l.label}) · ${r.stats.rectCounts[i].toLocaleString()} shapes`;
+  paintLayer($('layer-dialog-canvas'), r.raster[i], r.w, r.h, THUMB_COLORS[l.id], [17, 17, 17]);
+  $('layer-dialog').showModal();
 }
 
 const THUMB_MAX = 400;
@@ -278,7 +334,7 @@ function drawLayerThumbs(r) {
   LAYERS.forEach((l, i) => {
     const canvas = document.querySelector(`canvas[data-layer="${l.id}"]`);
     paintLayer(canvas, r.raster[i], r.w, r.h, THUMB_COLORS[l.id], [17, 17, 17], THUMB_MAX);
-    canvas.nextElementSibling.textContent = `${l.label} · ${r.stats.rectCounts[i].toLocaleString()} rects`;
+    canvas.closest('figure').title = `${l.title} (${l.label}) · ${r.stats.rectCounts[i].toLocaleString()} shapes`;
   });
 }
 
@@ -299,25 +355,10 @@ function paintLayer(canvas, bm, w, h, on, off, maxW = Infinity) {
   ctx.putImageData(img, 0, 0);
 }
 
-function renderWarnings(r) {
-  const p = state.params, m = r.meta;
-  const out = [];
-  const classes = [['copper', p.minCopperMm], ['mask', p.minMaskMm], ['silkscreen', p.minSilkMm]];
-  if (!m.enforceMin) {
-    const low = classes.filter(([, min]) => m.pitchMm < min);
-    if (low.length) out.push(['warn', `One pixel is ${m.pitchMm.toFixed(3)} mm, below the ${low.map(([n, v]) => `${n} minimum (${v} mm)`).join(', ')}. Turn on “Enforce minimum features” or use a coarser grid.`]);
-  } else {
-    const changed = LAYERS.map((l, i) => [l.label, r.stats.removed[i]]).filter(([, v]) => v > r.w * r.h * 0.002);
-    if (changed.length) out.push(['info', `Minimum-feature cleanup changed ${changed.map(([n, v]) => `${v.toLocaleString()} px on ${n}`).join(', ')}.`]);
-    const k = Math.max(...classes.map(([, min]) => minFeaturePx(min, m.pitchMm)));
-    if (m.dither && k > 1) out.push(['warn', `Dithering makes 1-pixel dots, but at ${m.pitchMm.toFixed(3)} mm per pixel the cleanup removes dots under ${k} px. Lower the grid resolution for a dithered look.`]);
-  }
-  if (r.stats.clippedSilk > 0) out.push(['info', `${r.stats.clippedSilk.toLocaleString()} px of silkscreen fell on mask openings and was clipped.`]);
-  const g = boardGeometry(m);
-  if (g.widthMm > 100 || g.heightMm > 100) out.push(['info', `Board is ${g.widthMm.toFixed(0)}×${g.heightMm.toFixed(0)} mm. Many fabs charge more above 100×100 mm.`]);
-  const total = r.stats.rectCounts.reduce((a, b) => a + b, 0);
-  if (total > 300000) out.push(['warn', `${total.toLocaleString()} rectangles: exports will be large and EDA tools may be slow to open them.`]);
-  $('warnings').replaceChildren(...out.map(([k, t]) => {
+const joinWords = (xs) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+
+function setNotes(id, notes) {
+  $(id).replaceChildren(...notes.map(([k, t]) => {
     const li = document.createElement('li');
     li.className = k;
     li.textContent = t;
@@ -325,14 +366,47 @@ function renderWarnings(r) {
   }));
 }
 
+function renderWarnings(r) {
+  const p = state.params, m = r.meta;
+  const art = [], board = [];
+  const classes = [['copper', p.minCopperMm], ['mask hole', p.minMaskMm], ['ink', p.minSilkMm]];
+  const pitch = m.pitchMm.toFixed(3);
+  if (!m.enforceMin) {
+    const low = classes.filter(([, min]) => m.pitchMm < min);
+    if (low.length) art.push(['warn', `Each pixel is ${pitch} mm, smaller than the ${joinWords(low.map(([n]) => n))} minimum. Turn on “Keep details big enough to manufacture”, lower Detail (pixels across) or increase Width.`]);
+  } else {
+    const changed = LAYERS.map((l, i) => [l.title.toLowerCase(), r.stats.removed[i]]).filter(([, v]) => v > r.w * r.h * 0.002);
+    if (changed.length) art.push(['info', `To keep details manufacturable, ${joinWords(changed.map(([n, v]) => `${v.toLocaleString()} px of ${n}`))} were removed or filled in. Lower Detail (pixels across) or increase Width to keep more.`]);
+    const k = Math.max(...classes.map(([, min]) => minFeaturePx(min, m.pitchMm)));
+    if (m.dither && k > 1) art.push(['warn', `Dithering makes 1-pixel dots, but at ${pitch} mm per pixel dots under ${k} pixels are removed. Lower Detail (pixels across) or increase Width for a dithered look.`]);
+  }
+  if (r.stats.clippedSilk > 0) art.push(['info', `${r.stats.clippedSilk.toLocaleString()} px of ink fell on mask holes and was removed.`]);
+  const total = r.stats.rectCounts.reduce((a, b) => a + b, 0);
+  if (total > 300000) art.push(['warn', `${total.toLocaleString()} shapes: the files will be large and PCB software may be slow to open them. Lower Detail (pixels across) to reduce this.`]);
+  const g = boardGeometry(m);
+  if (g.widthMm > 100 || g.heightMm > 100) board.push(['info', `The board is ${g.widthMm.toFixed(0)} × ${g.heightMm.toFixed(0)} mm. Many PCB makers charge more above 100 × 100 mm.`]);
+  setNotes('warnings', art);
+  setNotes('board-warnings', board);
+}
+
 // ---------------------------------------------------------------- tone table
 
 // The matrix groups layers by board side; each side reads Copper · Mask hole · Ink.
-const KINDS = {
-  cu: { word: 'Copper', hint: 'shiny metal' },
-  mask: { word: 'Mask hole', hint: 'the green coating is left off' },
-  silk: { word: 'Ink', hint: 'white silkscreen print' },
-};
+const KINDS = { cu: { word: 'Copper' }, mask: { word: 'Mask hole' }, silk: { word: 'Ink' } };
+
+/** The legend names the current mask colour and its ink colour (white or yellow masks get black ink). */
+function renderLegend() {
+  const v = state.view;
+  const maskName = MASKS[v.mask].label.toLowerCase();
+  const ink = inkColour(v.mask).toLowerCase();
+  const metal = v.finish === 'enig' ? 'gold' : 'silver';
+  const key = (cls, word) => { const s = document.createElement('span'); s.className = `key ${cls}`; s.textContent = word; return s; };
+  $('tones-legend').replaceChildren(
+    'Each row is a band of your picture’s brightness, darkest first. Tick what the factory puts there: ',
+    key('cu', 'copper'), ' (metal), ', key('mask', 'mask hole'), ` (the ${maskName} coating is left off) or `,
+    key('silk', 'ink'), ` (${ink} print). Copper and a mask hole together show bare ${metal} metal.`,
+  );
+}
 const kindOf = (id) => (id.endsWith('cu') ? 'cu' : id.endsWith('mask') ? 'mask' : 'silk');
 const layerById = (id) => LAYERS.find((l) => l.id === id);
 const SIDES = [
@@ -430,8 +504,8 @@ function updateToneLabels() {
     const c = apparentColor(t.bits, state.view).map(Math.round);
     const sw = row.querySelector('.swatch');
     sw.style.background = `rgb(${c[0]} ${c[1]} ${c[2]})`;
-    sw.title = `Preview colour: ${bitsLabel(t.bits)}`;
     const name = toneName(t.bits);
+    sw.title = `How tone ${k + 1} looks: ${name}`;
     const el = row.querySelector('.tone-name');
     const num = document.createElement('span');
     num.className = 'k';
@@ -446,6 +520,7 @@ function markCustom() {
   const match = Object.entries(PRESETS).find(([, pr]) => pr.tones.length === p.tones.length && pr.tones.every((t, i) => t.bits === p.tones[i].bits));
   p.preset = match ? match[0] : 'custom';
   renderPresetSelect();
+  updateLooks();
 }
 
 function renderPresetSelect() {
@@ -455,18 +530,76 @@ function renderPresetSelect() {
   sel.value = state.params.preset;
 }
 
-function applyPreset(key) {
+function applyPreset(key, viewPatch = {}) {
+  if (!Object.hasOwn(PRESETS, key)) return;
   const pr = PRESETS[key];
-  if (!pr) return;
   const p = state.params;
   p.preset = key;
   p.tones = pr.tones.map((t) => ({ bits: t.bits }));
   p.thresholds = evenThresholds(p.tones.length);
-  setView({ mode: pr.mode });
+  setView({ mode: pr.mode, ...viewPatch });
   renderPresetSelect();
   renderTones();
   saveSettings();
   schedule();
+}
+
+// ---------------------------------------------------------------- looks
+
+const lookMatches = (l) => state.params.preset === l.preset && state.view.mask === l.mask && state.view.finish === l.finish
+  && state.view.mode === PRESETS[l.preset].mode;
+
+function renderLooks() {
+  const host = $('looks');
+  host.replaceChildren(...LOOKS.map((l) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'look';
+    b.setAttribute('role', 'radio');
+    b.dataset.look = l.id;
+    const strip = document.createElement('span');
+    strip.className = 'look-strip';
+    strip.setAttribute('aria-hidden', 'true');
+    const lookView = { mode: PRESETS[l.preset].mode, mask: l.mask, finish: l.finish, light: state.view.light };
+    for (const t of PRESETS[l.preset].tones) {
+      const c = apparentColor(t.bits, lookView).map(Math.round);
+      const s = document.createElement('span');
+      s.style.background = `rgb(${c[0]} ${c[1]} ${c[2]})`;
+      strip.append(s);
+    }
+    const name = document.createElement('span');
+    name.className = 'look-name';
+    name.textContent = l.label;
+    b.append(strip, name);
+    b.addEventListener('click', () => applyLook(l));
+    return b;
+  }));
+  host.addEventListener('keydown', (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const buttons = [...host.querySelectorAll('.look')];
+    const i = Math.max(0, buttons.indexOf(document.activeElement));
+    const next = buttons[(i + step + buttons.length) % buttons.length];
+    applyLook(LOOKS.find((l) => l.id === next.dataset.look));
+    next.focus();
+  });
+  updateLooks();
+}
+
+function updateLooks() {
+  const buttons = [...document.querySelectorAll('#looks .look')];
+  const active = LOOKS.findIndex(lookMatches);
+  buttons.forEach((b, i) => {
+    b.setAttribute('aria-checked', String(i === active));
+    b.tabIndex = i === (active < 0 ? 0 : active) ? 0 : -1; // the group is one Tab stop
+  });
+  if (state.params.preset === 'custom') $('advanced').open = true;
+}
+
+function applyLook(l) {
+  applyPreset(l.preset, { mask: l.mask, finish: l.finish });
+  updateLooks();
 }
 
 // ---------------------------------------------------------------- view controls
@@ -484,7 +617,9 @@ function setView(patch) {
   preview.setView(state.view);
   updateToneLabels();
   drawResult2D();
+  renderLegend();
   renderOrderGuide();
+  updateLooks();
   saveSettings();
 }
 
@@ -774,6 +909,7 @@ function init() {
   buildLayerThumbs();
   renderPresetSelect();
   buildToneHead();
+  renderLooks();
   renderTones();
 
   const p = state.params;
@@ -841,7 +977,13 @@ function init() {
   $('mask').addEventListener('change', () => setView({ mask: $('mask').value }));
   $('finish').addEventListener('change', () => setView({ finish: $('finish').value }));
   $('light').addEventListener('input', () => setView({ light: Number($('light').value) }));
-  $('flip').addEventListener('click', () => { state.side = preview.flip(); $('side-tag').textContent = state.side === 'top' ? 'Top' : 'Bottom'; });
+  $('flip').addEventListener('click', () => {
+    state.side = preview.flip();
+    $('flip').setAttribute('aria-pressed', String(state.side === 'bottom'));
+    $('side-tag').textContent = state.side === 'top' ? 'Top' : 'Bottom';
+  });
+  $('layer-dialog-close').addEventListener('click', () => $('layer-dialog').close());
+  $('layer-dialog').addEventListener('click', (e) => { if (e.target === $('layer-dialog')) $('layer-dialog').close(); });
   $('reset-view').addEventListener('click', () => preview.resetCamera());
   setView({});
 

@@ -10,36 +10,36 @@ export const FCU = 1, BCU = 2, FMASK = 4, BMASK = 8, FSILK = 16, BSILK = 32;
 export const LAYERS = [
   { id: 'fcu',   bit: FCU,   label: 'F.Cu',   title: 'Top copper' },
   { id: 'bcu',   bit: BCU,   label: 'B.Cu',   title: 'Bottom copper' },
-  { id: 'fmask', bit: FMASK, label: 'F.Mask', title: 'Top solder mask opening' },
-  { id: 'bmask', bit: BMASK, label: 'B.Mask', title: 'Bottom solder mask opening' },
-  { id: 'fsilk', bit: FSILK, label: 'F.Silk', title: 'Top silkscreen' },
-  { id: 'bsilk', bit: BSILK, label: 'B.Silk', title: 'Bottom silkscreen' },
+  { id: 'fmask', bit: FMASK, label: 'F.Mask', title: 'Top mask hole' },
+  { id: 'bmask', bit: BMASK, label: 'B.Mask', title: 'Bottom mask hole' },
+  { id: 'fsilk', bit: FSILK, label: 'F.Silk', title: 'Top ink' },
+  { id: 'bsilk', bit: BSILK, label: 'B.Silk', title: 'Bottom ink' },
 ];
 
-// Tone rows are ordered darkest first. `name` is a human description.
+// Tone rows are ordered darkest first. `name` is a plain description of what the factory makes.
 export const PRESETS = {
   front: {
-    label: 'Front-lit (reflective)',
+    label: 'Front-lit tones',
     mode: 'front',
     tones: [
-      { bits: 0,            name: 'Mask on FR4' },
-      { bits: BCU,          name: 'Mask, copper behind' },
-      { bits: FCU,          name: 'Mask over copper' },
+      { bits: 0,            name: 'Mask on bare board' },
+      { bits: BCU,          name: 'Mask over back copper' },
+      { bits: FCU,          name: 'Mask over top copper' },
       { bits: FCU | FMASK,  name: 'Exposed copper' },
-      { bits: FMASK,        name: 'Bare FR4' },
-      { bits: FSILK,        name: 'Silkscreen' },
+      { bits: FMASK,        name: 'Bare board' },
+      { bits: FSILK,        name: 'Ink' },
     ],
   },
   backlit: {
-    label: 'Backlit (original 2016 idea)',
+    label: 'Backlit tones',
     mode: 'backlit',
     tones: [
-      { bits: FCU,            name: 'Copper (opaque)' },
-      { bits: FSILK | BSILK,  name: 'Silk both sides' },
-      { bits: FSILK,          name: 'Top silk' },
-      { bits: 0,              name: 'Mask both sides' },
-      { bits: BMASK,          name: 'Top mask only' },
-      { bits: FMASK | BMASK,  name: 'Bare FR4' },
+      { bits: FCU,            name: 'Copper (blocks light)' },
+      { bits: FSILK | BSILK,  name: 'Ink on both sides' },
+      { bits: FSILK,          name: 'Ink on top' },
+      { bits: 0,              name: 'Mask on both sides' },
+      { bits: BMASK,          name: 'Mask on top only' },
+      { bits: FMASK | BMASK,  name: 'Bare board' },
     ],
   },
 };

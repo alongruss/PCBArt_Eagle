@@ -1,54 +1,68 @@
 # PCBArt
 
-Turn an image into a manufacturable 2-layer PCB. Each brightness band of the
-image becomes a stack of PCB layers (copper, solder mask openings and
-silkscreen on either side), so the finished board shows the picture.
+Turn a picture into a real circuit board you can order. Each brightness band of
+the picture becomes a stack of PCB layers (copper, solder mask holes and
+silkscreen ink on either side), so the finished board shows the picture.
 
-It runs in the browser: no install and no build step. **Try it: https://alongruss.github.io/PCBArt_Eagle/**
+It runs in your browser: no install, no upload, no build step. **Try it: https://alongruss.github.io/PCBArt_Eagle/**
 
-It exports:
+## Using it
 
-- **Gerber X2** (`.zip`): what every PCB fab accepts (JLCPCB, PCBWay, OSH Park, Seeed…)
+1. **Image**: open a picture (or paste or drop one), or start from the demo.
+   Invert, dither and midtones adjust how its greys are read.
+2. **Look**: pick a look such as *Gold on green* or *Backlit glow*. Under
+   *Advanced: edit layers* you can choose exactly what the factory puts in each
+   brightness band and set the manufacturing limits.
+3. **Board & export**: set the width, detail, margin and thickness, then
+   download the Gerber zip and upload it to a PCB maker (JLCPCB, PCBWay,
+   OSH Park, Aisler and others). The app's *How to order this board* guide lists
+   what to choose on the order form, and the zip's README.txt repeats it.
+
+The 3D preview shows the board front-lit or backlit, with a choice of mask
+colours and surface finishes. Mask colour and finish are **preview only**: the
+files don't carry colour, so you choose them when you order. The preview is
+drawn from the same rectangles that go into the export files.
+
+## Exports
+
+- **Gerber X2** (`.zip`): what PCB makers accept, with an order-notes README
 - **KiCad** (`.kicad_pcb`, KiCad 8 format, opens in KiCad 8 and later), to merge the art into a real design
-- **Eagle** (`.brd`): legacy, for Fusion Electronics or for importing into KiCad or Altium
+- **Eagle** (`.brd`): legacy, for Fusion Electronics (for KiCad use the KiCad file)
 - **Layer PNGs**, with 2D and 3D previews
 
-A three.js 3D preview shows the board front-lit or backlit, with a choice of
-mask colours and surface finishes. The preview is drawn from the same
-rectangles that go into the export files.
+Background: the backlit look is the original 2016 idea, written up in
+[PCB as an art medium (Hackaday, 2016)](https://hackaday.io/project/18381-pcb-art-medium/log/49266-pcb-as-an-art-medium).
 
-Background: [PCB as an art medium (Hackaday, 2016)](https://hackaday.io/project/18381-pcb-art-medium/log/49266-pcb-as-an-art-medium).
-
-## Run it
+## Run it locally
 
 ```sh
-npm start        # http://localhost:5173  (zero-dependency static server)
+npm start        # http://127.0.0.1:5173  (zero-dependency static server)
 npm test         # unit tests (node:test)
 ```
 
 Any static file server works too. The page must be served over HTTP (not
-opened as a `file://` URL) because it uses ES modules and a Web Worker. three.js
-loads from jsDelivr (pinned to 0.170.0).
+opened as a `file://` URL) because it uses ES modules and a Web Worker.
+three.js 0.170.0 is vendored in `vendor/three/`.
 
 ## How it works
 
 ```
 image → gray (invert, gamma) → board grid (aspect kept)
-      → tones (thresholds, optional Floyd–Steinberg)
+      → tones (thresholds, optional Floyd–Steinberg dithering)
       → layer bitmaps via the tone table
       → minimum-feature cleanup → rectangles → exports + 3D preview
 ```
 
 - **Tone table**: each row is a brightness band (darkest first) and the layers
-  drawn for it. There are two presets. *Front-lit* is for a board viewed in
-  reflected light. *Backlit* is the original "brightness = opacity" idea, with
-  light shining through the FR4. "Sort by brightness" orders the rows using the
-  preview's shading model for the current mask colour.
-- **Manufacturing**: optional per-layer minimum feature (copper, mask, silk)
-  removes slivers and fills gaps that fabs would reject. Silkscreen over mask
-  openings is clipped, as fabs do.
-- **Board**: width, grid resolution, margin and thickness are adjustable. A pixel
-  is `(width − 2·margin) / grid` mm.
+  drawn for it. *Front-lit tones* suit a board seen in reflected light;
+  *Backlit tones* use light shining through the board. "Sort by brightness"
+  orders the rows using the preview's shading model for the current lighting,
+  mask colour and finish.
+- **Manufacturing limits**: optional per-layer-type minimum feature (copper,
+  mask hole, ink) removes slivers and fills gaps that PCB makers would reject.
+  "Remove ink that lands on mask holes" is on by default.
+- **Board**: width, detail, margin and thickness are adjustable. A pixel is
+  `(width − 2·margin) / detail` mm.
 
 See [docs/PLAN.md](docs/PLAN.md) for the design and a map from the original
 sketch's issues to how this version handles them.
@@ -57,8 +71,9 @@ sketch's issues to how this version handles them.
 
 ```
 index.html, styles.css   app shell
-src/                     main.js (UI), pipeline.js + worker.js, tones.js, preview3d.js
+src/                     main.js (UI), settings.js, pipeline.js + worker.js, tones.js, preview3d.js
 src/export/              gerber.js, kicad.js, eagle.js, zip.js, geometry.js
+vendor/three/            three.js 0.170.0 (MIT)
 test/                    unit tests
 tools/serve.mjs          dev server
 legacy/                  original Processing 3 sketch (2016) and its Windows builds
@@ -66,4 +81,4 @@ legacy/                  original Processing 3 sketch (2016) and its Windows bui
 
 ## License
 
-GPL-3.0, see [LICENSE](LICENSE). Created by Alon Gruss.
+GPL-3.0, see [LICENSE](LICENSE). Created by Alon Gruss. three.js is MIT-licensed (`vendor/three/LICENSE`).

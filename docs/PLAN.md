@@ -48,7 +48,7 @@ upper threshold and the set of layers drawn for pixels in that tone. Presets:
   top copper (opaque) → silk both sides → top silk → mask both sides
   → bottom mask open → both masks open (bare FR4, most light).
 
-"Sort by predicted brightness" orders rows using the same shading model as the
+"Sort by brightness" orders rows using the same shading model as the
 3D preview, for the current mask colour and lighting mode. "Equalize" sets
 thresholds from histogram quantiles.
 
@@ -65,20 +65,22 @@ thresholds from histogram quantiles.
   `rectangle` elements, Y flipped, plus a layer 20 Dimension outline.
 - **Layer PNGs** (zip): one image per layer for inspection or other tools.
 
-The zip writer is a small store-only implementation (`src/export/zip.js`), so
-there are no dependencies except three.js.
+The zip writer is a small implementation (`src/export/zip.js`) that deflates entries with the
+browser's CompressionStream, so there are no dependencies except three.js.
 
-## 3D preview (three.js 0.170.0 from jsDelivr)
+## 3D preview (three.js 0.170.0, vendored in vendor/three/)
 
 - Board is a box of the chosen thickness. Top and bottom faces use
-  `MeshPhysicalMaterial` with baked colour, roughness, metalness and bump maps.
+  `MeshPhysicalMaterial` with colour, roughness, metalness and bump data textures at
+  the art's own resolution (one texel per pixel, filled from a 64-entry lookup table).
   The bottom texture is mirrored so the back looks right when flipped.
 - Front-lit mode shades mask colour over FR4 or copper, the surface finish
   (HASL / ENIG), and bare FR4. Bottom copper and silk show faintly through FR4.
-  Silkscreen over mask openings is clipped, as fabs do.
+  Ink over mask holes is removed when "Remove ink that lands on mask holes" is on (default).
 - Backlit mode computes light transmission per pixel (copper opaque; mask and
   silk attenuate) and renders it as emission from behind.
-- Controls: orbit / zoom, flip, light angle, mask colour (green, black, matte
+- The 3D module loads lazily; without WebGL the rest of the app still works.
+- Controls: orbit / zoom (two fingers on touch screens), flip, light angle, mask colour (green, black, matte
   black, white, blue, red, purple, yellow), finish, mode.
 
 ## Fix map (old issue → how the port handles it)

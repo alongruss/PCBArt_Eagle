@@ -23,7 +23,7 @@
     <nav class="flow" aria-label="Steps">
       <ol>
         <li><a href="#step-image"><span class="step-num" aria-hidden="true">1</span>Image</a></li>
-        <li><a href="#step-tones"><span class="step-num" aria-hidden="true">2</span>Tones</a></li>
+        <li><a href="#step-tones"><span class="step-num" aria-hidden="true">2</span>Look</a></li>
         <li><a href="#step-board"><span class="step-num" aria-hidden="true">3</span>Board &amp; export</a></li>
       </ol>
     </nav>
@@ -39,7 +39,8 @@
     <aside class="controls" id="steps" aria-label="Settings">
       <section class="group step" id="step-image">
         <h2 id="h-image"><span class="step-num" aria-hidden="true">1</span>Image</h2>
-        <p class="step-lede">Dark and light areas become different board finishes.</p>
+        <p class="step-lede">Dark and light areas of your picture become copper, coloured mask, bare board and ink.</p>
+        <p class="error-box" id="image-error" role="alert" hidden></p>
         <div class="row buttons start">
           <button class="btn primary" id="open" type="button">Open image…</button>
           <button class="btn" id="demo" type="button">Use demo</button>
@@ -48,62 +49,67 @@
           <span class="hint drop-hint touch-only">Take a photo or choose one from your library.</span>
         </div>
         <div class="row check"><label><input type="checkbox" id="invert"> Invert</label>
-          <label><input type="checkbox" id="dither"> Dither (Floyd–Steinberg)</label></div>
+          <label title="Floyd–Steinberg error diffusion"><input type="checkbox" id="dither"> Dither (dot pattern for smoother shading)</label></div>
         <div class="row">
-          <label for="gamma">Gamma</label>
+          <label for="gamma" title="Above 1 darkens the middle greys; below 1 lightens them">Midtones (gamma)</label>
           <input type="range" id="gamma" min="0.3" max="3" step="0.05">
           <output id="gamma-out" class="num" for="gamma"></output>
         </div>
       </section>
 
       <section class="group step" id="step-tones">
-        <div class="group-head">
-          <h2 id="h-tones"><span class="step-num" aria-hidden="true">2</span>Tones <span class="sub">darkest first</span></h2>
-          <select id="preset" aria-label="Tone preset"></select>
-        </div>
-        <p class="legend" id="tones-legend">Each row is a band of your picture’s brightness. Tick what the factory puts there:
-          <span class="key cu">copper</span> (shiny metal), a <span class="key mask">mask hole</span> (the green coating is left off),
-          or <span class="key silk">ink</span> (white print).</p>
-        <div class="matrix">
-          <div class="tone-head" id="tone-head" aria-hidden="true"></div>
-          <ol class="tones" id="tones" aria-describedby="tones-legend"></ol>
-        </div>
-        <div class="row buttons">
-          <button class="btn small" id="tone-add" type="button">+ Tone</button>
-          <button class="btn small" id="tone-remove" type="button">− Tone</button>
-          <span class="btn-sep" aria-hidden="true"></span>
-          <button class="btn small ghost" id="th-even" type="button" title="Give every tone an equal slice of brightness">Even</button>
-          <button class="btn small ghost" id="th-equalize" type="button" title="Give every tone a similar share of the picture’s pixels">Equalize</button>
-          <button class="btn small ghost" id="tone-sort" type="button" title="Reorder rows by predicted brightness for the current preview settings">Sort by brightness</button>
-        </div>
-        <ul class="warnings" id="warnings" aria-live="polite" aria-label="Manufacturing notes"></ul>
+        <h2 id="h-tones"><span class="step-num" aria-hidden="true">2</span>Look</h2>
+        <p class="step-lede">Pick a look. The swatches show each band of brightness, darkest first.</p>
+        <div class="looks" id="looks" role="radiogroup" aria-labelledby="h-tones"></div>
 
-        <div class="subgroup" role="group" aria-labelledby="h-mfg">
-          <h3 id="h-mfg">Manufacturing limits</h3>
-          <div class="row check"><label><input type="checkbox" id="enforce"> Enforce minimum features</label></div>
-          <div class="grid3">
-            <label>Copper (mm)<input type="number" id="min-cu" min="0" max="2" step="0.01"></label>
-            <label>Mask (mm)<input type="number" id="min-mask" min="0" max="2" step="0.01"></label>
-            <label>Silk (mm)<input type="number" id="min-silk" min="0" max="2" step="0.01"></label>
+        <details class="advanced" id="advanced">
+          <summary>Advanced: edit layers</summary>
+          <div class="group-head">
+            <label class="preset-label">Start from <select id="preset"></select></label>
           </div>
-          <div class="row check"><label><input type="checkbox" id="clip-silk"> Clip silk from mask openings</label></div>
-        </div>
+          <p class="legend" id="tones-legend"></p>
+          <div class="matrix">
+            <div class="tone-head" id="tone-head" aria-hidden="true"></div>
+            <ol class="tones" id="tones" aria-describedby="tones-legend"></ol>
+          </div>
+          <div class="row buttons">
+            <button class="btn small" id="tone-add" type="button">+ Tone</button>
+            <button class="btn small" id="tone-remove" type="button">− Tone</button>
+            <span class="btn-sep" aria-hidden="true"></span>
+            <button class="btn small ghost" id="th-even" type="button" title="Give every tone an equal slice of brightness">Even</button>
+            <button class="btn small ghost" id="th-equalize" type="button" title="Give every tone a similar share of the picture’s pixels">Equalize</button>
+            <button class="btn small ghost" id="tone-sort" type="button" title="Reorder rows by how bright they will look with the current preview settings">Sort by brightness</button>
+          </div>
+
+          <div class="subgroup" role="group" aria-labelledby="h-mfg">
+            <h3 id="h-mfg">Manufacturing limits</h3>
+            <div class="row check"><label><input type="checkbox" id="enforce"> Keep details big enough to manufacture</label></div>
+            <div class="grid3">
+              <label title="Smallest copper detail, in mm">Copper (mm)<input type="number" id="min-cu" min="0" max="2" step="0.01"></label>
+              <label title="Smallest mask hole, in mm">Mask hole (mm)<input type="number" id="min-mask" min="0" max="2" step="0.01"></label>
+              <label title="Smallest ink detail, in mm">Ink (mm)<input type="number" id="min-silk" min="0" max="2" step="0.01"></label>
+            </div>
+            <div class="row check"><label><input type="checkbox" id="clip-silk"> Remove ink that lands on mask holes</label></div>
+          </div>
+        </details>
+        <ul class="warnings" id="warnings" aria-live="polite" aria-label="Manufacturing notes"></ul>
       </section>
 
       <section class="group step" id="step-board">
         <h2 id="h-board"><span class="step-num" aria-hidden="true">3</span>Board &amp; export</h2>
         <div class="grid2">
-          <label>Width (mm)<input type="number" id="width" min="10" max="500" step="1"></label>
-          <label>Grid (px across)<input type="number" id="grid" min="50" max="2000" step="10"></label>
-          <label>Margin (mm)<input type="number" id="margin" min="0" max="20" step="0.1"></label>
-          <label>Thickness
+          <label title="Board width including the margin">Width (mm)<input type="number" id="width" min="10" max="500" step="1"></label>
+          <label title="How many pixels across your picture becomes. More means finer detail and smaller features.">Detail (pixels across)<input type="number" id="grid" min="50" max="2000" step="10"></label>
+          <label title="Plain border around the art">Margin (mm)<input type="number" id="margin" min="0" max="20" step="0.1"></label>
+          <label title="Board thickness. 1.6 mm is standard.">Thickness
             <select id="thickness">
               <option value="0.8">0.8 mm</option><option value="1.0">1.0 mm</option>
-              <option value="1.2">1.2 mm</option><option value="1.6">1.6 mm</option><option value="2.0">2.0 mm</option>
+              <option value="1.2">1.2 mm</option><option value="1.6">1.6 mm (standard)</option><option value="2.0">2.0 mm</option>
             </select>
           </label>
         </div>
         <p class="readout" id="board-readout"></p>
+        <ul class="warnings" id="board-warnings" aria-live="polite" aria-label="Board notes"></ul>
         <details class="order-guide" id="order-guide">
           <summary>How to order this board</summary>
           <ol>
@@ -138,17 +144,17 @@
       <div class="view-bar" role="group" aria-labelledby="vb-title">
         <span class="vb-title" id="vb-title">Preview</span>
         <div class="seg" role="radiogroup" aria-label="Lighting">
-          <button type="button" role="radio" data-mode="front">Lit from front</button>
-          <button type="button" role="radio" data-mode="backlit">Lit from behind</button>
+          <button type="button" role="radio" aria-checked="true" data-mode="front" title="Light falls on the board, as on a desk or wall">Front-lit</button>
+          <button type="button" role="radio" aria-checked="false" data-mode="backlit" title="A light behind the board shines through it">Backlit</button>
         </div>
-        <label title="Preview only — choose mask colour and finish on the fab’s order form">Mask <select id="mask" aria-describedby="vb-note"></select></label>
-        <label title="Preview only — choose mask colour and finish on the fab’s order form">Finish <select id="finish" aria-describedby="vb-note"></select></label>
-        <label class="light">Light <input type="range" id="light" min="5" max="90" step="1"></label>
-        <button class="btn small" id="flip" type="button">Flip</button>
+        <label>Mask <select id="mask" aria-describedby="vb-note"></select></label>
+        <label>Finish <select id="finish" aria-describedby="vb-note"></select></label>
+        <label class="light" title="Height of the light">Light <input type="range" id="light" min="5" max="90" step="1"></label>
+        <button class="btn small" id="flip" type="button" aria-pressed="false" title="Show the back of the board">Flip</button>
         <button class="btn small ghost" id="reset-view" type="button">Reset view</button>
-        <p class="vb-note" id="vb-note">Mask and finish are preview only — pick them on the fab’s order form.</p>
       </div>
-      <div class="side-tag" id="side-tag">Top</div>
+      <p class="vb-note" id="vb-note">Mask colour and finish are preview only: you choose them when you order.</p>
+      <div class="side-tag" id="side-tag" aria-live="polite">Top</div>
       <p class="gesture-hint touch-only" aria-hidden="true">Use two fingers to turn the board</p>
       <div class="empty" id="empty">
         <p><strong>No image yet.</strong> Use <em>Open image</em> or <em>Use demo</em>.</p>
@@ -161,6 +167,14 @@
       <div class="layer-thumbs" id="layer-thumbs"></div>
     </section>
   </main>
+
+  <dialog class="layer-dialog" id="layer-dialog" aria-labelledby="layer-dialog-title">
+    <div class="layer-dialog-head">
+      <h2 id="layer-dialog-title"></h2>
+      <button class="btn small" id="layer-dialog-close" type="button">Close</button>
+    </div>
+    <canvas id="layer-dialog-canvas"></canvas>
+  </dialog>
 
   <footer class="statusbar">
     <span id="status" role="status" aria-live="polite">Starting…</span>
