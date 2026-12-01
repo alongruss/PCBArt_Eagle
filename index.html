@@ -3,20 +3,16 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-kaEog0AsPo4/9apXRMvp5eF3zpfBg9ltlJNNm2KUPio='; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' data: blob:; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <title>PCBArt</title>
   <meta name="description" content="Turn an image into a manufacturable PCB: tones become stacks of copper, solder mask and silkscreen. Exports Gerber, KiCad and Eagle.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%231e5b2c'/%3E%3Crect x='7' y='7' width='8' height='8' fill='%23dcb46a'/%3E%3Crect x='17' y='17' width='8' height='8' fill='%23f2f2ec'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="styles.css">
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
-    }
-  }
-  </script>
+  <!-- three.js 0.170.0 is vendored; keep this importmap on one line: its sha256 is pinned in the CSP above (test/csp.test.mjs). -->
+  <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
 </head>
 <body>
+  <noscript><p class="noscript">PCBArt runs in your browser and needs JavaScript. Turn it on for this page, or open it in a current Chrome, Edge, Firefox or Safari.</p></noscript>
   <header class="topbar">
     <div class="brand">
       <span class="logo" aria-hidden="true"></span>
@@ -145,7 +141,7 @@
   </main>
 
   <footer class="statusbar">
-    <span id="status" role="status" aria-live="polite">Loading demo image…</span>
+    <span id="status" role="status" aria-live="polite">Starting…</span>
     <span id="stats" class="stats"></span>
   </footer>
 

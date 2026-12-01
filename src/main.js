@@ -2,7 +2,7 @@ import {
   VERSION, LAYERS, PRESETS, MASKS, FINISHES, evenThresholds, apparentColor, apparentBrightness, bitsLabel,
 } from './tones.js';
 import { equalizedThresholds, minFeaturePx } from './pipeline.js';
-import { createPreview } from './preview3d.js';
+import { sanitizeSettings, MIN_TONES, MAX_TONES } from './settings.js';
 import { gerberFiles } from './export/gerber.js';
 import { kicadPcb } from './export/kicad.js';
 import { eagleBrd } from './export/eagle.js';
@@ -11,7 +11,7 @@ import { boardGeometry } from './export/geometry.js';
 
 const $ = (id) => document.getElementById(id);
 const STORE = 'pcbart.settings.v1';
-const MAX_TONES = 8, MIN_TONES = 2;
+const RESET_FLAG = 'pcbart.reset';
 const LAYER_IDS = LAYERS.map((l) => l.id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -25,35 +25,10 @@ function toneName(bits) {
 
 // ---------------------------------------------------------------- state
 
-function defaults() {
-  return {
-    params: {
-      widthMm: 80, gridPx: 500, marginMm: 1, thicknessMm: 1.6,
-      invert: false, gamma: 1, dither: false,
-      preset: 'front',
-      tones: PRESETS.front.tones.map((t) => ({ bits: t.bits })),
-      thresholds: evenThresholds(PRESETS.front.tones.length),
-      enforceMin: true, minCopperMm: 0.15, minMaskMm: 0.1, minSilkMm: 0.15, clipSilk: true,
-    },
-    view: { mode: 'front', mask: 'green', finish: 'enig', light: 40 },
-  };
-}
-
 function loadSettings() {
-  const d = defaults();
-  try {
-    const s = JSON.parse(localStorage.getItem(STORE) || 'null');
-    if (!s) return d;
-    const params = { ...d.params, ...s.params };
-    const view = { ...d.view, ...s.view };
-    const okTones = Array.isArray(params.tones) && params.tones.length >= MIN_TONES && params.tones.length <= MAX_TONES
-      && params.tones.every((t) => Number.isInteger(t.bits) && t.bits >= 0 && t.bits < 64);
-    if (!okTones) { params.tones = d.params.tones; params.preset = d.params.preset; }
-    if (!Array.isArray(params.thresholds) || params.thresholds.length !== params.tones.length - 1) params.thresholds = evenThresholds(params.tones.length);
-    if (!MASKS[view.mask]) view.mask = d.view.mask;
-    if (!FINISHES[view.finish]) view.finish = d.view.finish;
-    return { params, view };
-  } catch { return d; }
+  let raw = null;
+  try { raw = JSON.parse(localStorage.getItem(STORE) || 'null'); } catch { /* unreadable or blocked storage */ }
+  return sanitizeSettings(raw);
 }
 
 let saveTimer = 0;
@@ -128,23 +103,61 @@ worker.onerror = (e) => { busy = false; clearTimeout(processingTimer); setStatus
 
 // ---------------------------------------------------------------- image input
 
+const MAX_SIDE = 16384, MAX_PIXELS = 100_000_000, MAX_ASPECT = 20, DECODE_SIDE = 4096;
+
+// Read the image's size from its header before decoding it, so huge files are rejected cheaply.
+function imageSize(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => resolve({ img, url, w: img.naturalWidth, h: img.naturalHeight });
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode')); };
+    img.src = url;
+  });
+}
+
 async function loadFile(file) {
   if (!file) return;
-  if (file.type && !file.type.startsWith('image/')) { setStatus(`"${file.name}" is not an image.`, 'error'); return; }
-  let bm;
-  try { bm = await createImageBitmap(file); } catch { setStatus(`Could not decode "${file.name}". Try PNG, JPEG or WebP.`, 'error'); return; }
-  if (!bm.width || !bm.height) { setStatus('Image has no pixels.', 'error'); return; }
-  if (bm.width > 20000 || bm.height > 20000) { setStatus('Image is larger than 20000 px on a side.', 'error'); return; }
-  setImage(bm, file.name || 'pasted');
-  setStatus(`Loaded ${file.name || 'image'} (${bm.width}×${bm.height}).`);
+  const name = file.name || 'pasted image';
+  if (file.type && !file.type.startsWith('image/')) { setStatus(`“${name}” isn’t an image. Try a PNG, JPEG or WebP file.`, 'error'); return; }
+  let info;
+  try { info = await imageSize(file); } catch { setStatus(`Couldn’t read “${name}”. Try a PNG, JPEG or WebP file.`, 'error'); return; }
+  const { img, url, w, h } = info;
+  try {
+    if (!w || !h) { setStatus(`“${name}” has no pixels. Try another file.`, 'error'); return; }
+    if (w > MAX_SIDE || h > MAX_SIDE || w * h > MAX_PIXELS) {
+      setStatus(`“${name}” is too large (${w.toLocaleString()} × ${h.toLocaleString()} px). Resize it below ${MAX_SIDE.toLocaleString()} px on each side and try again.`, 'error');
+      return;
+    }
+    if (Math.max(w, h) / Math.min(w, h) > MAX_ASPECT) { setStatus(`“${name}” is too long and thin. Crop it to no more than ${MAX_ASPECT}:1.`, 'error'); return; }
+    const s = Math.min(1, DECODE_SIDE / Math.max(w, h));
+    let bm;
+    try {
+      bm = await createImageBitmap(img, { resizeWidth: Math.max(1, Math.round(w * s)), resizeHeight: Math.max(1, Math.round(h * s)), resizeQuality: 'high' });
+    } catch { setStatus(`Couldn’t read “${name}”. Try a PNG, JPEG or WebP file.`, 'error'); return; }
+    if (setImage(bm, name)) setStatus(`Loaded ${name} (${w.toLocaleString()} × ${h.toLocaleString()} px).`);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 function setImage(bitmap, name) {
+  const previous = state.image;
   state.image = bitmap;
   state.imageName = name;
-  $('empty').hidden = true;
-  resample();
+  try {
+    resample();
+  } catch (err) {
+    console.error(err);
+    state.image = previous;
+    bitmap.close?.();
+    setStatus('Couldn’t prepare this image. Try a smaller one, or lower Grid (px across).', 'error');
+    return false;
+  }
+  if (previous && previous !== bitmap) previous.close?.();
+  if (!$('empty').classList.contains('no-3d')) $('empty').hidden = true;
   schedule();
+  return true;
 }
 
 function resample() {
@@ -210,7 +223,7 @@ function onResult(r) {
   drawLayerThumbs(r);
 
   const geom = boardGeometry(r.meta);
-  preview.update({ bits: combined, w, h, geom, thicknessMm: r.meta.thicknessMm });
+  preview.update(previewArgs());
 
   const total = r.stats.rectCounts.reduce((a, b) => a + b, 0);
   $('stats').textContent = `${r.stats.ms.toFixed(0)} ms · ${total.toLocaleString()} rects · ${geom.widthMm.toFixed(1)}×${geom.heightMm.toFixed(1)} mm`;
@@ -295,7 +308,12 @@ function renderWarnings(r) {
   if (g.widthMm > 100 || g.heightMm > 100) out.push(['info', `Board is ${g.widthMm.toFixed(0)}×${g.heightMm.toFixed(0)} mm. Many fabs charge more above 100×100 mm.`]);
   const total = r.stats.rectCounts.reduce((a, b) => a + b, 0);
   if (total > 300000) out.push(['warn', `${total.toLocaleString()} rectangles: exports will be large and EDA tools may be slow to open them.`]);
-  $('warnings').innerHTML = out.map(([k, t]) => `<li class="${k}">${t}</li>`).join('');
+  $('warnings').replaceChildren(...out.map(([k, t]) => {
+    const li = document.createElement('li');
+    li.className = k;
+    li.textContent = t;
+    return li;
+  }));
 }
 
 // ---------------------------------------------------------------- tone table
@@ -352,7 +370,7 @@ function renderTones() {
     const li = document.createElement('li');
     li.className = 'tone';
     const range = k < n - 1
-      ? `<input type="range" class="th" min="1" max="255" step="1" value="${p.thresholds[k]}" aria-label="Tone ${k + 1} upper brightness limit">`
+      ? `<input type="range" class="th" min="1" max="255" step="1" aria-label="Tone ${k + 1} upper brightness limit">`
       : '<span class="th th-end" aria-hidden="true">to white</span>';
     const cells = SIDES.map((s, i) => s.layers.map((l, j) => {
       const kind = kindOf(l.id);
@@ -368,6 +386,7 @@ function renderTones() {
 
     const slider = li.querySelector('input[type="range"]');
     if (slider) {
+      slider.value = String(p.thresholds[k]);
       slider.addEventListener('input', () => {
         const min = k > 0 ? p.thresholds[k - 1] : 1;
         const max = k < n - 2 ? p.thresholds[k + 1] : 255;
@@ -405,7 +424,10 @@ function updateToneLabels() {
     sw.title = `Preview colour: ${bitsLabel(t.bits)}`;
     const name = toneName(t.bits);
     const el = row.querySelector('.tone-name');
-    el.innerHTML = `<span class="k">${k + 1}</span>${name}`;
+    const num = document.createElement('span');
+    num.className = 'k';
+    num.textContent = String(k + 1);
+    el.replaceChildren(num, name);
     el.title = `Tone ${k + 1}: ${name}`;
   });
 }
@@ -559,14 +581,62 @@ async function exportPngs() {
     files.push({ name: `${base}-${LAYERS[i].label.replace('.', '_')}.png`, data: await canvasPng(c) });
   }
   files.push({ name: `${base}-result-2d.png`, data: await canvasPng($('c-result')) });
-  const shot = await fetch(preview.screenshot()).then((x) => x.arrayBuffer());
-  files.push({ name: `${base}-preview-3d.png`, data: new Uint8Array(shot) });
+  const shotUrl = preview.screenshot();
+  if (shotUrl) {
+    const shot = await fetch(shotUrl).then((x) => x.arrayBuffer());
+    files.push({ name: `${base}-preview-3d.png`, data: new Uint8Array(shot) });
+  }
   download(`${base}-layers-${stamp(date)}.zip`, zip(files, date), 'application/zip');
 }
 
 // ---------------------------------------------------------------- wiring
 
-const preview = createPreview($('three'));
+// The 3D preview loads separately: if three.js or WebGL is unavailable, everything else still works.
+function stubPreview() {
+  let flipped = false;
+  return {
+    update() {}, setView() {}, resetCamera() {}, dispose() {},
+    flip() { flipped = !flipped; return flipped ? 'bottom' : 'top'; },
+    screenshot() { return null; },
+  };
+}
+let preview = stubPreview();
+
+function previewArgs() {
+  const r = state.result;
+  return { bits: state.combined, w: r.w, h: r.h, geom: boardGeometry(r.meta), thicknessMm: r.meta.thicknessMm };
+}
+
+function previewUnavailable(err) {
+  console.error('3D preview unavailable:', err);
+  const empty = $('empty');
+  const p = document.createElement('p');
+  const strong = document.createElement('strong');
+  strong.textContent = '3D preview isn’t available in this browser.';
+  p.append(strong, ' Everything else, including the exports, still works.');
+  empty.replaceChildren(p);
+  empty.hidden = false;
+  empty.classList.add('no-3d');
+}
+
+async function loadPreview() {
+  try {
+    const { createPreview } = await import('./preview3d.js');
+    const real = createPreview($('three'));
+    preview = real;
+    real.setView(state.view);
+    if (state.result && state.combined) real.update(previewArgs());
+  } catch (err) {
+    previewUnavailable(err);
+  }
+}
+
+function reportError(err) {
+  console.error(err);
+  setStatus('Something went wrong. Reload the page; if it keeps happening, try a current Chrome, Edge, Firefox or Safari.', 'error');
+}
+window.addEventListener('error', (e) => reportError(e.error || e.message));
+window.addEventListener('unhandledrejection', (e) => reportError(e.reason));
 
 function init() {
   $('version').textContent = `v${VERSION}`;
@@ -672,7 +742,22 @@ function init() {
   syncBar();
 
   updateReadout();
+  setStatus('Loading demo image…');
   demoImage().then((bm) => { if (!state.image) setImage(bm, 'demo'); });
 }
 
-init();
+// If saved settings ever break startup, clear them and start fresh once.
+try {
+  init();
+  try { sessionStorage.removeItem(RESET_FLAG); } catch { /* storage unavailable */ }
+  loadPreview();
+} catch (err) {
+  let retried = true;
+  try { retried = sessionStorage.getItem(RESET_FLAG) === '1'; } catch { /* storage unavailable */ }
+  if (!retried) {
+    try { localStorage.removeItem(STORE); sessionStorage.setItem(RESET_FLAG, '1'); } catch { /* storage unavailable */ }
+    location.reload();
+  } else {
+    reportError(err);
+  }
+}
