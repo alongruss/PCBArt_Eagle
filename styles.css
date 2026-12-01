@@ -402,3 +402,137 @@ body.dragging .viewer::after { content: "Drop image"; position: absolute; inset:
 @media (max-width: 420px) {
   .tagline { flex-basis: 100%; }
 }
+
+/* ======================================================================
+   PCB hints: a light touch of the board's own materials.
+   - Surfaces are solder mask over the board: a faint green tint.
+   - Things you pick show the surface finish (gold or silver), like an exposed pad.
+   - Edges are hard 1px offsets (layer thickness), not soft shadows.
+   - Corners are bevelled, bigger on one corner (pin 1 / board chamfer).
+   - A copper trace runs down the steps; vias mark each step.
+   ====================================================================== */
+:root {
+  --bg: #efede6; --panel: #fbfcfa; --panel-2: #f2f5f1;
+  --edge-fr4: #d6cba6; --edge-mask: #c9d3c6; --edge-dark: rgba(0, 0, 0, .55);
+  --finish: #c99a3e; --finish-ink: #1d1a12;
+  --trace: #c08a52; --trace-off: rgba(192, 138, 82, .35);
+  --bv: 7px; --bv-s: 3px; --bv-0: 1px;
+}
+:root[data-finish="hasl"] { --finish: #aab1b7; --finish-ink: #15181a; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1210; --panel: #151a17; --panel-2: #1b221e;
+    --edge-fr4: #4a432e; --edge-mask: #0a0d0b;
+    --finish: #dcb46a; --trace: #a8743f; --trace-off: rgba(168, 116, 63, .35);
+  }
+  :root:not([data-theme="light"])[data-finish="hasl"] { --finish: #c6ccd1; }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1210; --panel: #151a17; --panel-2: #1b221e;
+  --edge-fr4: #4a432e; --edge-mask: #0a0d0b;
+  --finish: #dcb46a; --trace: #a8743f; --trace-off: rgba(168, 116, 63, .35);
+}
+:root[data-theme="dark"][data-finish="hasl"] { --finish: #c6ccd1; }
+
+/* ---- icons ---- */
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.i { width: 1.15em; height: 1.15em; flex: none; fill: none; stroke: currentColor; stroke-width: 2;
+  stroke-linecap: square; stroke-linejoin: miter; vertical-align: -0.22em; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.btn .i { width: 16px; height: 16px; }
+.btn.small .i { width: 14px; height: 14px; }
+.btn.wide { display: flex; }
+.btn.icon-only { padding-left: 7px; padding-right: 7px; }
+.step-i { width: 15px; height: 15px; margin-right: 7px; color: var(--ink-2); }
+.advanced > summary .i, .order-guide summary .i { width: 15px; height: 15px; margin: 0 6px 0 2px; color: var(--ink-2); }
+.seg button { display: inline-flex; align-items: center; gap: 6px; }
+.seg button .i { width: 15px; height: 15px; }
+.view-bar .light { gap: 6px; }
+.view-bar .light .i { width: 16px; height: 16px; color: var(--viewer-ink-2); }
+.status-line { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.status-line .i { width: 13px; height: 13px; }
+.status-line:has(#status[data-kind="error"]) .i { color: var(--error); }
+.error-box { display: flex; gap: 8px; align-items: flex-start; }
+.error-box .i { width: 16px; height: 16px; margin-top: 1px; }
+.warnings li { display: flex; gap: 8px; align-items: flex-start; }
+.warnings li .i { width: 15px; height: 15px; margin-top: 1px; }
+
+/* layer kinds are drawn, not written: pad, opening, ink */
+.col-label { flex-direction: column; gap: 0; }
+.col-label .i { width: 16px; height: 16px; }
+.col-label .col-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.col-label.cu .i, .legend .key.cu .i { color: var(--cu-on); }
+.col-label.mask .i, .legend .key.mask .i { color: var(--mask-on); }
+.col-label.silk .i, .legend .key.silk .i { color: var(--ink); }
+.legend .key::before { content: none; }
+.legend .key { display: inline-flex; align-items: center; gap: 3px; }
+.legend .key .i { width: 13px; height: 13px; }
+
+/* board readout and export spec as small labelled facts */
+.readout { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.readout span, .spec-chip { display: inline-flex; align-items: center; gap: 5px; }
+.readout .i { width: 13px; height: 13px; color: var(--ink-2); }
+.export-spec { display: flex; flex-wrap: wrap; gap: 5px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.spec-chip { padding: 2px 7px; border: 1px solid var(--line); background: var(--panel-2); border-radius: 3px; }
+.spec-chip .i { width: 13px; height: 13px; color: var(--ink-2); }
+
+/* layer thumbnails: a magnifier appears on hover/focus */
+.thumb { position: relative; }
+.thumb-zoom { position: absolute; top: 6px; right: 6px; width: 18px; height: 18px; padding: 2px; color: #f2efe6;
+  background: rgba(16, 18, 21, .75); border-radius: 3px; opacity: 0; }
+.thumb:hover .thumb-zoom, .thumb:focus-visible .thumb-zoom { opacity: 1; }
+
+/* ---- mask surfaces and layer edges ---- */
+.btn { box-shadow: 0 1px 0 var(--edge-fr4); }
+.btn.primary { box-shadow: 0 1px 0 var(--edge-dark); }
+.btn.ghost { box-shadow: none; }
+input[type="number"], select { box-shadow: inset 0 1px 0 var(--edge-mask); } /* a mask opening: slightly recessed */
+.look { box-shadow: 1px 1px 0 var(--edge-fr4); }
+.look[aria-checked="true"] { border-color: var(--finish); box-shadow: 1px 1px 0 var(--cu-edge); }
+.advanced, .order-guide { border-style: dashed; border-color: var(--ctl-line); box-shadow: none; }
+.warnings li, .error-box { box-shadow: 1px 1px 0 var(--edge-fr4); }
+.export-dock { box-shadow: 0 -1px 0 var(--edge-fr4); }
+.strip canvas { box-shadow: 1px 1px 0 var(--edge-fr4); }
+.view-bar { box-shadow: 1px 1px 0 var(--edge-dark); }
+.layer-dialog { box-shadow: 2px 2px 0 var(--edge-fr4); }
+
+/* exposed pads: step numbers and the chosen lighting show the surface finish */
+.step-num { background: var(--finish); color: var(--finish-ink); box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--finish); }
+.flow li + li::before { background: var(--trace); }
+.seg button[aria-checked="true"] { background: var(--finish); color: var(--finish-ink); }
+
+/* ---- bevelled corners (where supported; elsewhere the plain rounded corners stay) ---- */
+@supports (corner-shape: bevel) {
+  .btn, input[type="number"], select, .look, .seg, .advanced, .order-guide, .warnings li, .error-box,
+  .spec-chip, .view-bar, .layer-dialog, .thumb, .strip canvas, .look-strip, .skip-link {
+    corner-shape: bevel;
+    border-radius: var(--bv) var(--bv-0) var(--bv-s) var(--bv-0);
+  }
+  .btn.small, .spec-chip, .look-strip, .thumb, .strip canvas { --bv: 5px; --bv-s: 2px; }
+  .seg button:first-child { corner-shape: bevel; border-radius: calc(var(--bv) - 1px) 0 0 var(--bv-0); }
+  .seg button:last-child { corner-shape: bevel; border-radius: 0 var(--bv-0) calc(var(--bv-s) - 1px) 0; }
+  .cell { corner-shape: bevel; border-radius: 4px 1px 2px 1px; }
+  .view-bar { --bv: 10px; --bv-s: 4px; }
+  .export-dock .btn.wide { --bv: 9px; --bv-s: 4px; }
+}
+
+/* ---- a copper trace down the steps, with a via at each step; it lights up as steps are done ---- */
+.step { position: relative; }
+.step::before { content: ""; position: absolute; left: 6px; top: 26px; bottom: -26px; width: 2px; background: var(--trace-off); }
+#step-board::before { content: none; }
+.step::after { content: ""; position: absolute; left: 3px; top: 21px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--panel); box-shadow: inset 0 0 0 2px var(--trace-off); }
+.step > h2 { position: relative; }
+.step > h2::before { content: ""; position: absolute; left: -6px; top: 50%; width: 6px; height: 2px; margin-top: -1px; background: var(--trace-off); }
+.step[data-done]::before, .step[data-done] > h2::before { background: var(--trace); }
+.step[data-done]::after { box-shadow: inset 0 0 0 2px var(--finish); background: var(--finish); }
+
+/* ---- net highlighting: one layer lit across the matrix and the thumbnails ---- */
+.strip figure { transition: opacity .15s; }
+.strip.net-active figure[data-layer]:not(.net-on) { opacity: .4; }
+.strip figure.net-on canvas { box-shadow: 0 0 0 2px var(--finish); }
+.col-label.net-on { background: var(--panel-2); }
+.cell.net-on:not(:has(input:checked)) { border-color: var(--finish); border-style: solid; }
+@media (prefers-reduced-motion: reduce) { .strip figure { transition: none; } }
+
+.error-box[hidden] { display: none; }

@@ -32,6 +32,40 @@
   <script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}</script>
 </head>
 <body>
+  <!-- Icon set: drawn like PCB traces (24 grid, square ends, 45° bends, round vias). -->
+  <svg class="sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-image" viewBox="0 0 24 24"><path d="M6 4h15v16H3V7z"/><path d="M3 17l5-5 4 4 3-3 6 6"/><circle cx="16" cy="9" r="1.6"/></symbol>
+    <symbol id="i-look" viewBox="0 0 24 24"><path d="M6 4h15v16H3V7z"/><path d="M9 4v16M15 4v16"/></symbol>
+    <symbol id="i-board" viewBox="0 0 24 24"><path d="M6 5h15v14H3V8z"/><circle cx="8" cy="13" r="1.6"/><path d="M9.6 13H13l3-3h2"/></symbol>
+    <symbol id="i-open" viewBox="0 0 24 24"><path d="M4 14v6h16v-6"/><path d="M12 16V4M7 9l5-5 5 5"/></symbol>
+    <symbol id="i-demo" viewBox="0 0 24 24"><path d="M6 5h15v14H3V8z"/><path d="M3 16l5-4 4 3 3-2 6 4"/><circle cx="16" cy="9.5" r="1.6"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 15v5h16v-5"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5z"/><path d="M14 3v5h5"/><path d="M8 13h3l2 2h3"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3 3 8l9 5 9-5z"/><path d="M3 12l9 5 9-5M3 16l9 5 9-5"/></symbol>
+    <symbol id="i-flip" viewBox="0 0 24 24"><path d="M12 3v18" stroke-dasharray="2 2"/><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M7 4H4v3M17 4h3v3M7 20H4v-3M17 20h3v-3"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-front" viewBox="0 0 24 24"><path d="M3 20h18"/><circle cx="12" cy="8" r="3"/><path d="M12 2v1M6 8H5M19 8h-1M7.5 3.5l.7.7M16.5 3.5l-.7.7M12 13v3"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M3 9h18"/><path d="M12 13v8M7 14l-3 5M17 14l3 5"/></symbol>
+    <symbol id="i-light" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></symbol>
+    <symbol id="i-pad" viewBox="0 0 24 24"><path d="M8 4h12v16H4V8z" fill="currentColor"/></symbol>
+    <symbol id="i-hole" viewBox="0 0 24 24"><path d="M8 4h12v16H4V8z" stroke-dasharray="3 2"/></symbol>
+    <symbol id="i-ink" viewBox="0 0 24 24"><path d="M5 20 12 4l7 16M8 14h8"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-even" viewBox="0 0 24 24"><path d="M5 20V8M12 20V8M19 20V8M3 20h18"/></symbol>
+    <symbol id="i-equalize" viewBox="0 0 24 24"><path d="M5 20v-6M10 20V6M15 20v-9M20 20v-4M3 20h18"/></symbol>
+    <symbol id="i-sort" viewBox="0 0 24 24"><path d="M7 4v16M3 16l4 4 4-4M13 6h8M13 11h6M13 16h3"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></symbol>
+    <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"/><path d="M12 9v5M12 17v1"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><path d="M7 3h14v18H3V7z"/><path d="M12 10v7M12 7v1"/></symbol>
+    <symbol id="i-error" viewBox="0 0 24 24"><path d="M8 3h8l5 5v8l-5 5H8l-5-5V8z"/><path d="M9 9l6 6M15 9l-6 6"/></symbol>
+    <symbol id="i-order" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></symbol>
+    <symbol id="i-ruler" viewBox="0 0 24 24"><path d="M3 8h18v8H3z"/><path d="M7 8v3M11 8v4M15 8v3M19 8v4"/></symbol>
+    <symbol id="i-thick" viewBox="0 0 24 24"><path d="M3 10h18M3 14h18"/><path d="M12 2v5l-2-2M12 7l2-2M12 22v-5l-2 2M12 17l2 2"/></symbol>
+    <symbol id="i-nohole" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M5 19 19 5"/></symbol>
+    <symbol id="i-zoom" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6"/><path d="M14.5 14.5 21 21M10 7v6M7 10h6"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M5 5l14 14M19 5 5 19"/></symbol>
+  </svg>
   <a class="skip-link" href="#steps">Skip to settings</a>
   <a class="skip-link" href="#viewer">Skip to 3D preview</a>
   <noscript><p class="noscript">PCBArt runs in your browser and needs JavaScript. Turn it on for this page, or open it in a current Chrome, Edge, Firefox or Safari.</p></noscript>
@@ -54,18 +88,18 @@
   <main class="layout">
     <!-- phones: the first step sits above the board so it is on the first screen -->
     <div class="quick-open" role="group" aria-label="Choose an image">
-      <button class="btn primary" id="open-quick" type="button">Open image…</button>
-      <button class="btn" id="demo-quick" type="button">Use demo</button>
+      <button class="btn primary" id="open-quick" type="button"><svg class="i" aria-hidden="true"><use href="#i-open"/></svg>Open image…</button>
+      <button class="btn" id="demo-quick" type="button"><svg class="i" aria-hidden="true"><use href="#i-demo"/></svg>Use demo</button>
       <span class="hint touch-only">Take a photo or choose one from your library.</span>
     </div>
     <div class="controls" id="steps" role="region" aria-label="Settings" tabindex="-1">
       <section class="group step" id="step-image">
-        <h2 id="h-image"><span class="step-num" aria-hidden="true">1</span>Image</h2>
+        <h2 id="h-image"><span class="step-num" aria-hidden="true">1</span><svg class="i step-i" aria-hidden="true"><use href="#i-image"/></svg>Image</h2>
         <p class="step-lede">Dark and light areas of your picture become copper, coloured mask, bare board and ink.</p>
-        <p class="error-box" id="image-error" role="alert" hidden></p>
+        <p class="error-box" id="image-error" role="alert" hidden><svg class="i" aria-hidden="true"><use href="#i-error"/></svg><span id="image-error-text"></span></p>
         <div class="row buttons start">
-          <button class="btn primary" id="open" type="button">Open image…</button>
-          <button class="btn" id="demo" type="button">Use demo</button>
+          <button class="btn primary" id="open" type="button"><svg class="i" aria-hidden="true"><use href="#i-open"/></svg>Open image…</button>
+          <button class="btn" id="demo" type="button"><svg class="i" aria-hidden="true"><use href="#i-demo"/></svg>Use demo</button>
           <input type="file" id="file" accept="image/*" hidden>
           <span class="hint drop-hint pointer-only">or drop / paste an image anywhere on the page</span>
           <span class="hint drop-hint touch-only">Take a photo or choose one from your library.</span>
@@ -80,12 +114,12 @@
       </section>
 
       <section class="group step" id="step-tones">
-        <h2 id="h-tones"><span class="step-num" aria-hidden="true">2</span>Look</h2>
+        <h2 id="h-tones"><span class="step-num" aria-hidden="true">2</span><svg class="i step-i" aria-hidden="true"><use href="#i-look"/></svg>Look</h2>
         <p class="step-lede">Pick a look. The swatches show each band of brightness, darkest first.</p>
         <div class="looks" id="looks" role="radiogroup" aria-labelledby="h-tones"></div>
 
         <details class="advanced" id="advanced">
-          <summary>Advanced: edit layers</summary>
+          <summary><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg>Advanced: edit layers</summary>
           <div class="group-head">
             <label class="preset-label">Start from <select id="preset"></select></label>
           </div>
@@ -95,12 +129,12 @@
             <ol class="tones" id="tones" aria-describedby="tones-legend"></ol>
           </div>
           <div class="row buttons">
-            <button class="btn small" id="tone-add" type="button">+ Tone</button>
-            <button class="btn small" id="tone-remove" type="button">− Tone</button>
+            <button class="btn small" id="tone-add" type="button"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Tone</button>
+            <button class="btn small" id="tone-remove" type="button"><svg class="i" aria-hidden="true"><use href="#i-minus"/></svg>Tone</button>
             <span class="btn-sep" aria-hidden="true"></span>
-            <button class="btn small ghost" id="th-even" type="button" title="Give every tone an equal slice of brightness">Even</button>
-            <button class="btn small ghost" id="th-equalize" type="button" title="Give every tone a similar share of the picture’s pixels">Equalize</button>
-            <button class="btn small ghost" id="tone-sort" type="button" title="Reorder rows by how bright they will look with the current preview settings">Sort by brightness</button>
+            <button class="btn small ghost" id="th-even" type="button" title="Give every tone an equal slice of brightness"><svg class="i" aria-hidden="true"><use href="#i-even"/></svg>Even</button>
+            <button class="btn small ghost" id="th-equalize" type="button" title="Give every tone a similar share of the picture’s pixels"><svg class="i" aria-hidden="true"><use href="#i-equalize"/></svg>Equalize</button>
+            <button class="btn small ghost" id="tone-sort" type="button" title="Reorder rows by how bright they will look with the current preview settings"><svg class="i" aria-hidden="true"><use href="#i-sort"/></svg>Sort</button>
           </div>
 
           <fieldset class="subgroup">
@@ -118,7 +152,7 @@
       </section>
 
       <section class="group step" id="step-board">
-        <h2 id="h-board"><span class="step-num" aria-hidden="true">3</span>Board &amp; export</h2>
+        <h2 id="h-board"><span class="step-num" aria-hidden="true">3</span><svg class="i step-i" aria-hidden="true"><use href="#i-board"/></svg>Board &amp; export</h2>
         <div class="grid2">
           <label title="Board width including the margin">Width (mm)<input type="number" id="width" min="10" max="500" step="1"></label>
           <label title="How many pixels across your picture becomes. More means finer detail and smaller features.">Detail (pixels across)<input type="number" id="grid" min="50" max="2000" step="10"></label>
@@ -133,7 +167,7 @@
         <p class="readout" id="board-readout"></p>
         <ul class="warnings" id="board-warnings" aria-live="polite" aria-label="Board notes"></ul>
         <details class="order-guide" id="order-guide">
-          <summary>How to order this board</summary>
+          <summary><svg class="i" aria-hidden="true"><use href="#i-order"/></svg>How to order this board</summary>
           <ol>
             <li>Download the Gerber zip below.</li>
             <li>Upload it to a PCB maker’s instant-quote page, for example JLCPCB, PCBWay, OSH Park or Aisler. They read the size from the files.</li>
@@ -149,7 +183,7 @@
 
       <section class="group about" id="about" aria-labelledby="h-about">
         <details>
-          <summary><h2 id="h-about">About PCBArt</h2></summary>
+          <summary><h2 id="h-about"><svg class="i step-i" aria-hidden="true"><use href="#i-info"/></svg>About PCBArt</h2></summary>
           <p>PCBArt turns a picture into a printed circuit board you can order. PCB art uses the layers a circuit-board factory already makes as a palette: copper, the coloured solder mask, the bare board and silkscreen ink. PCBArt splits your picture into bands of brightness and gives each band its own stack of layers, so dark areas might become mask over bare board and bright areas exposed gold metal or white ink.</p>
           <p>Everything runs in your browser, and your picture never leaves your computer. The Gerber zip works with common PCB makers such as JLCPCB, PCBWay, OSH Park and Aisler. There are also KiCad and Eagle files, to combine the art with a real circuit, and a PNG of every layer.</p>
           <p>The 3D preview shows the board in eight mask colours and two finishes, lit from the front or with a light shining through it from behind. Backlit boards were the original idea behind this project, first shown on Hackaday in 2016.</p>
@@ -163,14 +197,14 @@
 
       <div class="export-dock" role="group" aria-labelledby="h-export">
         <h3 id="h-export" class="visually-hidden">Export</h3>
-        <button class="btn primary wide" id="exp-gerber" type="button" disabled aria-describedby="export-spec gerber-note">Download Gerber .zip</button>
+        <button class="btn primary wide" id="exp-gerber" type="button" disabled aria-describedby="export-spec gerber-note"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Download Gerber .zip</button>
         <p class="export-spec num" id="export-spec"></p>
         <p class="hint" id="gerber-note"><span class="note-text">Upload this zip to a PCB maker to order the board.</span> <a href="#order-guide" id="order-link">How to order</a></p>
         <div class="other-exports">
           <span class="hint">Other formats</span>
-          <button class="btn small" id="exp-kicad" type="button" disabled title="KiCad 8 or later board file (.kicad_pcb)">KiCad</button>
-          <button class="btn small" id="exp-eagle" type="button" disabled title="Legacy Eagle board for Fusion Electronics. For KiCad, use the KiCad file.">Eagle .brd</button>
-          <button class="btn small ghost" id="exp-png" type="button" disabled title="Each layer as a PNG, plus the 2D and 3D previews, in a zip">PNG layers</button>
+          <button class="btn small" id="exp-kicad" type="button" disabled title="KiCad 8 or later board file (.kicad_pcb)"><svg class="i" aria-hidden="true"><use href="#i-file"/></svg>KiCad</button>
+          <button class="btn small" id="exp-eagle" type="button" disabled title="Legacy Eagle board for Fusion Electronics. For KiCad, use the KiCad file."><svg class="i" aria-hidden="true"><use href="#i-file"/></svg>Eagle .brd</button>
+          <button class="btn small ghost" id="exp-png" type="button" disabled title="Each layer as a PNG, plus the 2D and 3D previews, in a zip"><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg>PNG layers</button>
         </div>
       </div>
     </div>
@@ -180,14 +214,14 @@
       <div class="view-bar" role="group" aria-labelledby="vb-title">
         <span class="vb-title" id="vb-title">Preview</span>
         <div class="seg" role="radiogroup" aria-label="Lighting">
-          <button type="button" role="radio" aria-checked="true" data-mode="front" title="Light falls on the board, as on a desk or wall">Front-lit</button>
-          <button type="button" role="radio" aria-checked="false" data-mode="backlit" title="A light behind the board shines through it">Backlit</button>
+          <button type="button" role="radio" aria-checked="true" data-mode="front" title="Light falls on the board, as on a desk or wall"><svg class="i" aria-hidden="true"><use href="#i-front"/></svg>Front-lit</button>
+          <button type="button" role="radio" aria-checked="false" data-mode="backlit" title="A light behind the board shines through it"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg>Backlit</button>
         </div>
         <label>Mask <select id="mask" aria-describedby="vb-note"></select></label>
         <label>Finish <select id="finish" aria-describedby="vb-note"></select></label>
-        <label class="light" title="Height of the light">Light <input type="range" id="light" min="5" max="90" step="1"></label>
-        <button class="btn small" id="flip" type="button" aria-pressed="false" title="Show the back of the board">Flip</button>
-        <button class="btn small ghost" id="reset-view" type="button">Reset view</button>
+        <label class="light" title="Height of the light"><svg class="i" aria-hidden="true"><use href="#i-light"/></svg><span class="visually-hidden">Light height</span><input type="range" id="light" min="5" max="90" step="1"></label>
+        <button class="btn small icon-only" id="flip" type="button" aria-pressed="false" title="Flip the board to see its back"><svg class="i" aria-hidden="true"><use href="#i-flip"/></svg><span class="visually-hidden">Flip board</span></button>
+        <button class="btn small ghost icon-only" id="reset-view" type="button" title="Reset the view"><svg class="i" aria-hidden="true"><use href="#i-reset"/></svg><span class="visually-hidden">Reset view</span></button>
       </div>
       <p class="vb-note" id="vb-note">Mask colour and finish are preview only: you choose them when you order.</p>
       <div class="side-tag" id="side-tag" aria-live="polite">Top</div>
@@ -207,13 +241,13 @@
   <dialog class="layer-dialog" id="layer-dialog" aria-labelledby="layer-dialog-title">
     <div class="layer-dialog-head">
       <h2 id="layer-dialog-title"></h2>
-      <button class="btn small" id="layer-dialog-close" type="button">Close</button>
+      <button class="btn small icon-only" id="layer-dialog-close" type="button" title="Close"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg><span class="visually-hidden">Close</span></button>
     </div>
     <canvas id="layer-dialog-canvas"></canvas>
   </dialog>
 
   <footer class="statusbar">
-    <span id="status" role="status">Starting…</span>
+    <span class="status-line"><svg class="i" aria-hidden="true"><use href="#i-info"/></svg><span id="status" role="status">Starting…</span></span>
     <span id="stats" class="stats"></span>
   </footer>
 

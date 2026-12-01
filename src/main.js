@@ -66,6 +66,19 @@ const pitchMm = () => artWidthMm() / Math.max(1, state.gridW || state.params.gri
 
 // ---------------------------------------------------------------- status
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+/** An icon from the sprite in index.html. Decorative: the text next to it carries the meaning. */
+function icon(name, cls = '') {
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('class', `i${cls ? ` ${cls}` : ''}`);
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(SVG_NS, 'use');
+  use.setAttribute('href', `#i-${name}`);
+  svg.append(use);
+  return svg;
+}
+const setIcon = (svg, name) => svg.querySelector('use').setAttribute('href', `#i-${name}`);
+
 function setStatus(msg, kind = '') {
   const el = $('status');
   if (kind === 'error') showError(msg);
@@ -73,18 +86,18 @@ function setStatus(msg, kind = '') {
   if (el.textContent === msg && (el.dataset.kind || '') === kind) return;
   el.textContent = msg;
   el.dataset.kind = kind;
+  const name = kind === 'error' ? 'error' : /…$/.test(msg) ? 'layers' : /^(Ready|Loaded|Download|Shared)/.test(msg) ? 'check' : 'info';
+  setIcon(document.querySelector('.status-line > .i'), name);
 }
 
 // Errors also appear next to step 1 and stay until the next image loads.
 function showError(msg) {
-  const box = $('image-error');
-  box.textContent = msg;
-  box.hidden = false;
+  $('image-error-text').textContent = msg;
+  $('image-error').hidden = false;
 }
 function clearError() {
-  const box = $('image-error');
-  box.hidden = true;
-  box.textContent = '';
+  $('image-error').hidden = true;
+  $('image-error-text').textContent = '';
 }
 
 // ---------------------------------------------------------------- worker
@@ -242,7 +255,7 @@ function demoImage() {
   g.fillText('PCB ART', 56, 170);
   g.font = '500 30px system-ui, sans-serif';
   g.fillStyle = '#c8c8c8';
-  g.fillText('copper · mask · silkscreen', 62, 220);
+  g.fillText('copper, mask and ink', 62, 220);
   return createImageBitmap(c);
 }
 
@@ -273,6 +286,9 @@ function onResult(r) {
   $('th-equalize').disabled = false;
   renderWarnings(r);
   renderOrderGuide();
+  // The trace down the settings column lights up as steps are done.
+  $('step-image').dataset.done = 'true';
+  $('step-tones').dataset.done = 'true';
 }
 
 function drawGray(canvas, gray, w, h) {
@@ -308,13 +324,14 @@ function buildLayerThumbs() {
   host.replaceChildren();
   for (const l of LAYERS) {
     const fig = document.createElement('figure');
+    fig.dataset.layer = l.id;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'thumb';
     btn.setAttribute('aria-label', `Enlarge ${l.title}`);
     const canvas = document.createElement('canvas');
     canvas.dataset.layer = l.id;
-    btn.append(canvas);
+    btn.append(canvas, icon('zoom', 'thumb-zoom'));
     btn.addEventListener('click', () => openLayer(l));
     const cap = document.createElement('figcaption');
     cap.textContent = l.title;
@@ -327,7 +344,7 @@ function openLayer(l) {
   const r = state.result;
   if (!r) return;
   const i = LAYERS.indexOf(l);
-  $('layer-dialog-title').textContent = `${l.title} (${l.label}) · ${r.stats.rectCounts[i].toLocaleString()} shapes`;
+  $('layer-dialog-title').textContent = `${l.title} (${l.label}), ${r.stats.rectCounts[i].toLocaleString()} shapes`;
   paintLayer($('layer-dialog-canvas'), r.raster[i], r.w, r.h, THUMB_COLORS[l.id], [17, 17, 17]);
   $('layer-dialog').showModal();
 }
@@ -338,7 +355,7 @@ function drawLayerThumbs(r) {
   LAYERS.forEach((l, i) => {
     const canvas = document.querySelector(`canvas[data-layer="${l.id}"]`);
     paintLayer(canvas, r.raster[i], r.w, r.h, THUMB_COLORS[l.id], [17, 17, 17], THUMB_MAX);
-    canvas.closest('figure').title = `${l.title} (${l.label}) · ${r.stats.rectCounts[i].toLocaleString()} shapes`;
+    canvas.closest('figure').title = `${l.title} (${l.label}), ${r.stats.rectCounts[i].toLocaleString()} shapes`;
   });
 }
 
@@ -369,7 +386,7 @@ function setNotes(id, notes) {
   el.replaceChildren(...notes.map(([k, t]) => {
     const li = document.createElement('li');
     li.className = k;
-    li.textContent = t;
+    li.append(icon(k === 'warn' ? 'warn' : 'info'), t);
     return li;
   }));
 }
@@ -403,8 +420,8 @@ function renderWarnings(r) {
 
 // ---------------------------------------------------------------- tone table
 
-// The matrix groups layers by board side; each side reads Copper · Mask hole · Ink.
-const KINDS = { cu: { word: 'Copper' }, mask: { word: 'Mask hole' }, silk: { word: 'Ink' } };
+// The matrix groups layers by board side; each side reads copper, mask hole, ink.
+const KINDS = { cu: { word: 'Copper', icon: 'pad' }, mask: { word: 'Mask hole', icon: 'hole' }, silk: { word: 'Ink', icon: 'ink' } };
 
 /** The legend names the current mask colour and its ink colour (white or yellow masks get black ink). */
 function renderLegend() {
@@ -412,7 +429,12 @@ function renderLegend() {
   const maskName = MASKS[v.mask].label.toLowerCase();
   const ink = inkColour(v.mask).toLowerCase();
   const metal = v.finish === 'enig' ? 'gold' : 'silver';
-  const key = (cls, word) => { const s = document.createElement('span'); s.className = `key ${cls}`; s.textContent = word; return s; };
+  const key = (cls, word) => {
+    const s = document.createElement('span');
+    s.className = `key ${cls}`;
+    s.append(icon(KINDS[cls].icon), word);
+    return s;
+  };
   $('tones-legend').replaceChildren(
     'Each row is a band of your picture’s brightness, darkest first. Tick what the factory puts there: ',
     key('cu', 'copper'), ' (metal), ', key('mask', 'mask hole'), ` (the ${maskName} coating is left off) or `,
@@ -428,12 +450,17 @@ const SIDES = [
 const CHECK_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3.2 8.6l3.1 3.1 6.5-7.4"/></svg>';
 const cellTitle = (l) => `${l.title} (${l.label})`;
 
+const iconHtml = (name, cls = '') => `<svg class="i${cls ? ` ${cls}` : ''}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+
 function buildToneHead() {
   const sideHtml = (s, i) => `
     <span class="side-label s${i}">${s.label}</span>
-    ${s.layers.map((l, j) => `<span class="col-label ${kindOf(l.id)} s${i} c${j}" title="${cellTitle(l)}">${KINDS[kindOf(l.id)].word.replace(' ', '<br>')}</span>`).join('')}`;
+    ${s.layers.map((l, j) => {
+    const k = KINDS[kindOf(l.id)];
+    return `<span class="col-label ${kindOf(l.id)} s${i} c${j}" data-layer="${l.id}" title="${cellTitle(l)}">${iconHtml(k.icon)}<span class="col-word">${k.word}</span></span>`;
+  }).join('')}`;
   $('tone-head').innerHTML = `
-    <span class="head-tone" title="Brightness: 0 is black, 255 is white">Tone · brightness</span>
+    <span class="head-tone" title="Brightness: 0 is black, 255 is white">Tone and brightness</span>
     ${sideHtml(SIDES[0], 0)}<span class="divider"></span>${sideHtml(SIDES[1], 1)}`;
 }
 
@@ -471,7 +498,7 @@ function renderTones() {
       : '<span class="th th-end" aria-hidden="true">to white</span>';
     const cells = SIDES.map((s, i) => s.layers.map((l, j) => {
       const kind = kindOf(l.id);
-      return `<label class="cell ${kind} s${i} c${j}" title="${cellTitle(l)}"><input type="checkbox" data-bit="${l.bit}" ${t.bits & l.bit ? 'checked' : ''} aria-label="Tone ${k + 1}: ${l.title}">${CHECK_SVG}</label>`;
+      return `<label class="cell ${kind} s${i} c${j}" data-layer="${l.id}" title="${cellTitle(l)}"><input type="checkbox" data-bit="${l.bit}" ${t.bits & l.bit ? 'checked' : ''} aria-label="Tone ${k + 1}: ${l.title}">${CHECK_SVG}</label>`;
     }).join('')).join('<span class="divider" aria-hidden="true"></span>');
     li.innerHTML = `
       <span class="swatch"></span>
@@ -647,6 +674,8 @@ function setView(patch) {
   $('mask').value = state.view.mask;
   $('finish').value = state.view.finish;
   $('light').value = state.view.light;
+  // Selected things take the colour of the chosen surface finish (gold or silver), like exposed pads.
+  document.documentElement.dataset.finish = state.view.finish;
   preview.setView(state.view);
   updateToneLabels();
   drawResult2D();
@@ -665,7 +694,12 @@ function updateReadout() {
   const h = state.gridH || '?';
   const pitch = pitchMm();
   const bh = typeof h === 'number' ? (h * pitch + 2 * p.marginMm).toFixed(1) : '?';
-  $('board-readout').textContent = `Board ${p.widthMm.toFixed(1)} × ${bh} mm · grid ${w} × ${h} px · ${pitch.toFixed(3)} mm/px`;
+  const item = (name, text) => { const s = document.createElement('span'); s.append(icon(name), text); return s; };
+  $('board-readout').replaceChildren(
+    item('ruler', `${p.widthMm.toFixed(1)} × ${bh} mm`),
+    item('image', `${w} × ${h} px`),
+    item('pad', `${pitch.toFixed(3)} mm per pixel`),
+  );
 }
 
 function bindNumber(id, key, { min, max, resample: needsResample = false, rerun = true }) {
@@ -705,6 +739,7 @@ function saveWithLink(name, blob) {
   // Phones may ask before saving; keep the link alive long enough.
   setTimeout(() => URL.revokeObjectURL(url), 60000);
   setStatus(`Download started: ${name}`);
+  $('step-board').dataset.done = 'true';
 }
 
 async function download(name, data, type) {
@@ -763,9 +798,19 @@ function renderOrderGuide() {
   const r = state.result;
   if (r) {
     const g = boardGeometry(r.meta);
-    const parts = ['2-layer', `${g.widthMm.toFixed(1)} × ${g.heightMm.toFixed(1)} mm`, `${r.meta.thicknessMm.toFixed(1)} mm thick`, 'no holes'];
-    if (bottomCopperEmpty(r)) parts.push('bottom copper empty');
-    $('export-spec').textContent = parts.join(' · ');
+    const chips = [
+      ['layers', '2 layers'],
+      ['ruler', `${g.widthMm.toFixed(1)} × ${g.heightMm.toFixed(1)} mm`],
+      ['thick', `${r.meta.thicknessMm.toFixed(1)} mm`],
+      ['nohole', 'no holes'],
+    ];
+    if (bottomCopperEmpty(r)) chips.push(['hole', 'bottom copper empty']);
+    $('export-spec').replaceChildren(...chips.map(([name, text]) => {
+      const s = document.createElement('span');
+      s.className = 'spec-chip';
+      s.append(icon(name), text);
+      return s;
+    }));
   }
   $('order-choices').replaceChildren(...orderChoices().map(([k, v]) => {
     const li = document.createElement('li');
@@ -1026,6 +1071,23 @@ function init() {
   $('layer-dialog-close').addEventListener('click', () => $('layer-dialog').close());
   // Browsers leave a partly visible thumbnail where it is when it gets focus; bring it fully into view.
   document.querySelector('.strip').addEventListener('focusin', (e) => e.target.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
+
+  // Net highlighting, as in a PCB editor: pointing at a layer column, cell or thumbnail
+  // lights up everything on that layer and dims the other thumbnails.
+  let net = '';
+  const setNet = (id) => {
+    if (id === net) return;
+    net = id;
+    document.querySelectorAll('.net-on').forEach((el) => el.classList.remove('net-on'));
+    document.querySelector('.strip').classList.toggle('net-active', !!id);
+    if (id) document.querySelectorAll(`[data-layer="${id}"]`).forEach((el) => el.classList.add('net-on'));
+  };
+  for (const host of [$('tone-head'), $('tones'), $('layer-thumbs')]) {
+    host.addEventListener('pointerover', (e) => setNet(e.target.closest('[data-layer]')?.dataset.layer || ''));
+    host.addEventListener('pointerleave', () => setNet(''));
+    host.addEventListener('focusin', (e) => setNet(e.target.closest('[data-layer]')?.dataset.layer || ''));
+    host.addEventListener('focusout', () => setNet(''));
+  }
   $('layer-dialog').addEventListener('click', (e) => { if (e.target === $('layer-dialog')) $('layer-dialog').close(); });
   $('reset-view').addEventListener('click', () => preview.resetCamera());
   setView({});

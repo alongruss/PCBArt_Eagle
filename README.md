@@ -64,7 +64,7 @@ image → gray (invert, gamma) → board grid (aspect kept)
   mask hole, ink) removes slivers and fills gaps that PCB makers would reject.
   "Remove ink that lands on mask holes" is on by default.
 - **Board**: width, detail, margin and thickness are adjustable. A pixel is
-  `(width − 2·margin) / detail` mm.
+  `(width − 2 × margin) / detail` mm.
 
 See [docs/PLAN.md](docs/PLAN.md) for the design and a map from the original
 sketch's issues to how this version handles them.
