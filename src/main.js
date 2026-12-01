@@ -334,7 +334,15 @@ function buildLayerThumbs() {
     btn.append(canvas, icon('zoom', 'thumb-zoom'));
     btn.addEventListener('click', () => openLayer(l));
     const cap = document.createElement('figcaption');
-    cap.textContent = l.title;
+    const kind = l.id.slice(1);
+    cap.className = `cap-${kind}`;
+    const side = document.createElement('span');
+    side.setAttribute('aria-hidden', 'true');
+    side.textContent = l.id[0] === 'f' ? 'Top' : 'Bottom';
+    const full = document.createElement('span');
+    full.className = 'visually-hidden';
+    full.textContent = l.title;
+    cap.append(icon({ cu: 'pad', mask: 'hole', silk: 'ink' }[kind]), side, full);
     fig.append(btn, cap);
     host.append(fig);
   }
@@ -398,22 +406,22 @@ function renderWarnings(r) {
   const pitch = m.pitchMm.toFixed(3);
   if (!m.enforceMin) {
     const low = classes.filter(([, min]) => m.pitchMm < min);
-    if (low.length) art.push(['warn', `Each pixel is ${pitch} mm, smaller than the ${joinWords(low.map(([n]) => n))} minimum. Turn on “Keep details big enough to manufacture”, lower Detail (pixels across) or increase Width.`]);
+    if (low.length) art.push(['warn', `${pitch} mm pixels are below the ${joinWords(low.map(([n]) => n))} minimum. Tick Enforce, or lower Detail.`]);
   } else {
     const changed = LAYERS.map((l, i) => [l.title.toLowerCase(), r.stats.removed[i]]).filter(([, v]) => v > r.w * r.h * 0.002);
-    if (changed.length) art.push(['info', `To keep details manufacturable, ${joinWords(changed.map(([n, v]) => `${v.toLocaleString()} px of ${n}`))} were removed or filled in. Lower Detail (pixels across) or increase Width to keep more.`]);
+    if (changed.length) art.push(['info', `Trimmed to manufacture: ${changed.map(([n, v]) => `${n} ${v.toLocaleString()} px`).join(', ')}.`]);
     const k = Math.max(...classes.map(([, min]) => minFeaturePx(min, m.pitchMm)));
-    if (m.dither && k > 1) art.push(['warn', `Dithering makes 1-pixel dots, but at ${pitch} mm per pixel dots under ${k} pixels are removed. Lower Detail (pixels across) or increase Width for a dithered look.`]);
+    if (m.dither && k > 1) art.push(['warn', `Dither dots under ${k} px are removed. Lower Detail to keep them.`]);
   }
-  if (r.stats.clippedSilk > 0) art.push(['info', `${r.stats.clippedSilk.toLocaleString()} px of ink fell on mask holes and was removed.`]);
+  if (r.stats.clippedSilk > 0) art.push(['info', `Ink on mask holes removed: ${r.stats.clippedSilk.toLocaleString()} px.`]);
   const total = r.stats.rectCounts.reduce((a, b) => a + b, 0);
-  if (total > 300000) art.push(['warn', `${total.toLocaleString()} shapes: the files will be large and PCB software may be slow to open them. Lower Detail (pixels across) to reduce this.`]);
+  if (total > 300000) art.push(['warn', `${total.toLocaleString()} shapes make large, slow files. Lower Detail.`]);
   // Black and white solder masks need wider dams at most makers (JLCPCB: 0.13 mm vs 0.10 mm).
   if (['black', 'matteblack', 'white'].includes(state.view.mask) && p.minMaskMm < 0.13) {
-    art.push(['warn', `${MASKS[state.view.mask].label} solder mask needs mask holes and the mask between them to be at least 0.13 mm at most PCB makers. Set Mask hole (mm) under Advanced to 0.13.`]);
+    art.push(['warn', `${MASKS[state.view.mask].label} mask needs mask holes of 0.13 mm or more.`]);
   }
   const g = boardGeometry(m);
-  if (g.widthMm > 100 || g.heightMm > 100) board.push(['info', `The board is ${g.widthMm.toFixed(0)} × ${g.heightMm.toFixed(0)} mm. Many PCB makers charge more above 100 × 100 mm.`]);
+  if (g.widthMm > 100 || g.heightMm > 100) board.push(['info', 'Over 100 × 100 mm usually costs more.']);
   setNotes('warnings', art);
   setNotes('board-warnings', board);
 }
@@ -435,10 +443,10 @@ function renderLegend() {
     s.append(icon(KINDS[cls].icon), word);
     return s;
   };
-  $('tones-legend').replaceChildren(
-    'Each row is a band of your picture’s brightness, darkest first. Tick what the factory puts there: ',
-    key('cu', 'copper'), ' (metal), ', key('mask', 'mask hole'), ` (the ${maskName} coating is left off) or `,
-    key('silk', 'ink'), ` (${ink} print). Copper and a mask hole together show bare ${metal} metal.`,
+  const legend = $('tones-legend');
+  legend.title = `Rows are brightness bands, darkest first. Copper and a mask hole together show bare ${metal}.`;
+  legend.replaceChildren(
+    key('cu', 'Copper'), key('mask', `No ${maskName} mask`), key('silk', `${ink[0].toUpperCase()}${ink.slice(1)} ink`),
   );
 }
 const kindOf = (id) => (id.endsWith('cu') ? 'cu' : id.endsWith('mask') ? 'mask' : 'silk');
@@ -698,7 +706,7 @@ function updateReadout() {
   $('board-readout').replaceChildren(
     item('ruler', `${p.widthMm.toFixed(1)} × ${bh} mm`),
     item('image', `${w} × ${h} px`),
-    item('pad', `${pitch.toFixed(3)} mm per pixel`),
+    item('pad', `${pitch.toFixed(3)} mm/px`),
   );
 }
 
@@ -781,16 +789,13 @@ const bottomCopperEmpty = (r) => r && r.stats.rectCounts[LAYER_IDS.indexOf('bcu'
 
 function orderChoices() {
   const v = state.view, p = state.params;
-  const finish = v.finish === 'enig'
-    ? 'ENIG for the gold look in your preview (usually costs extra), or HASL for a cheaper silver finish'
-    : 'HASL for the silver look in your preview, or ENIG for gold (usually costs extra)';
   return [
     ['Layers', '2'],
     ['Thickness', `${p.thicknessMm.toFixed(1)} mm`],
-    ['Solder mask colour', `${MASKS[v.mask].label}, as in your preview`],
-    ['Surface finish', finish],
-    ['Silkscreen colour', inkColour(v.mask)],
-    ['Order number', '“Remove” or “Specify a location”. Otherwise some makers print a code on your art.'],
+    ['Mask', MASKS[v.mask].label],
+    ['Finish', v.finish === 'enig' ? 'ENIG (gold)' : 'HASL (silver)'],
+    ['Silkscreen', inkColour(v.mask)],
+    ['Order number', 'Remove'],
   ];
 }
 
@@ -798,17 +803,26 @@ function renderOrderGuide() {
   const r = state.result;
   if (r) {
     const g = boardGeometry(r.meta);
+    const size = `${g.widthMm.toFixed(1)} × ${g.heightMm.toFixed(1)} mm`;
+    const thick = `${r.meta.thicknessMm.toFixed(1)} mm`;
     const chips = [
-      ['layers', '2 layers'],
-      ['ruler', `${g.widthMm.toFixed(1)} × ${g.heightMm.toFixed(1)} mm`],
-      ['thick', `${r.meta.thicknessMm.toFixed(1)} mm`],
-      ['nohole', 'no holes'],
+      ['layers', '2', '2 layers'],
+      ['ruler', size, `Size ${size}`],
+      ['thick', thick, `Thickness ${thick}`],
+      ['nohole', '', 'No holes'],
     ];
-    if (bottomCopperEmpty(r)) chips.push(['hole', 'bottom copper empty']);
-    $('export-spec').replaceChildren(...chips.map(([name, text]) => {
+    if (bottomCopperEmpty(r)) chips.push(['hole', '', 'Bottom copper empty, on purpose']);
+    $('export-spec').replaceChildren(...chips.map(([name, shown, full]) => {
       const s = document.createElement('span');
       s.className = 'spec-chip';
-      s.append(icon(name), text);
+      s.title = full;
+      const vis = document.createElement('span');
+      vis.setAttribute('aria-hidden', 'true');
+      vis.textContent = shown;
+      const sr = document.createElement('span');
+      sr.className = 'visually-hidden';
+      sr.textContent = full;
+      s.append(icon(name), vis, sr);
       return s;
     }));
   }
@@ -817,15 +831,6 @@ function renderOrderGuide() {
     const b = document.createElement('b');
     b.textContent = `${k}: `;
     li.append(b, v);
-    return li;
-  }));
-  $('zip-files').replaceChildren(...zipManifest(slug(state.imageName)).map(([name, role]) => {
-    const li = document.createElement('li');
-    const code = document.createElement('code');
-    code.textContent = name;
-    const span = document.createElement('span');
-    span.textContent = ` ${role}`;
-    li.append(code, span);
     return li;
   }));
 }

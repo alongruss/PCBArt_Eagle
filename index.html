@@ -78,9 +78,9 @@
     <p class="tagline">Turn a picture into a real circuit board.</p>
     <nav class="flow" aria-label="Steps">
       <ol>
-        <li><a href="#step-image"><span class="step-num" aria-hidden="true">1</span>Image</a></li>
-        <li><a href="#step-tones"><span class="step-num" aria-hidden="true">2</span>Look</a></li>
-        <li><a href="#step-board"><span class="step-num" aria-hidden="true">3</span>Board &amp; export</a></li>
+        <li><a href="#step-image" title="Image"><span class="step-num" aria-hidden="true">1</span><span class="visually-hidden">Image</span></a></li>
+        <li><a href="#step-tones" title="Look"><span class="step-num" aria-hidden="true">2</span><span class="visually-hidden">Look</span></a></li>
+        <li><a href="#step-board" title="Board and export"><span class="step-num" aria-hidden="true">3</span><span class="visually-hidden">Board and export</span></a></li>
       </ol>
     </nav>
   </header>
@@ -90,24 +90,20 @@
     <div class="quick-open" role="group" aria-label="Choose an image">
       <button class="btn primary" id="open-quick" type="button"><svg class="i" aria-hidden="true"><use href="#i-open"/></svg>Open image…</button>
       <button class="btn" id="demo-quick" type="button"><svg class="i" aria-hidden="true"><use href="#i-demo"/></svg>Use demo</button>
-      <span class="hint touch-only">Take a photo or choose one from your library.</span>
     </div>
     <div class="controls" id="steps" role="region" aria-label="Settings" tabindex="-1">
       <section class="group step" id="step-image">
         <h2 id="h-image"><span class="step-num" aria-hidden="true">1</span><svg class="i step-i" aria-hidden="true"><use href="#i-image"/></svg>Image</h2>
-        <p class="step-lede">Dark and light areas of your picture become copper, coloured mask, bare board and ink.</p>
         <p class="error-box" id="image-error" role="alert" hidden><svg class="i" aria-hidden="true"><use href="#i-error"/></svg><span id="image-error-text"></span></p>
         <div class="row buttons start">
-          <button class="btn primary" id="open" type="button"><svg class="i" aria-hidden="true"><use href="#i-open"/></svg>Open image…</button>
+          <button class="btn primary" id="open" type="button" title="Or drop or paste an image anywhere"><svg class="i" aria-hidden="true"><use href="#i-open"/></svg>Open image…</button>
           <button class="btn" id="demo" type="button"><svg class="i" aria-hidden="true"><use href="#i-demo"/></svg>Use demo</button>
           <input type="file" id="file" accept="image/*" hidden>
-          <span class="hint drop-hint pointer-only">or drop / paste an image anywhere on the page</span>
-          <span class="hint drop-hint touch-only">Take a photo or choose one from your library.</span>
         </div>
         <div class="row check"><label><input type="checkbox" id="invert"> Invert</label>
-          <label title="Floyd–Steinberg error diffusion"><input type="checkbox" id="dither"> Dither (dot pattern for smoother shading)</label></div>
+          <label title="Dot pattern for smoother shading"><input type="checkbox" id="dither"> Dither</label></div>
         <div class="row">
-          <label for="gamma" title="Above 1 darkens the middle greys; below 1 lightens them">Midtones (gamma)</label>
+          <label for="gamma" title="Above 1 darkens the middle greys; below 1 lightens them">Midtones</label>
           <input type="range" id="gamma" min="0.3" max="3" step="0.05">
           <output id="gamma-out" class="num" for="gamma" aria-hidden="true"></output>
         </div>
@@ -115,13 +111,12 @@
 
       <section class="group step" id="step-tones">
         <h2 id="h-tones"><span class="step-num" aria-hidden="true">2</span><svg class="i step-i" aria-hidden="true"><use href="#i-look"/></svg>Look</h2>
-        <p class="step-lede">Pick a look. The swatches show each band of brightness, darkest first.</p>
         <div class="looks" id="looks" role="radiogroup" aria-labelledby="h-tones"></div>
 
         <details class="advanced" id="advanced">
-          <summary><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg>Advanced: edit layers</summary>
+          <summary><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg>Edit layers</summary>
           <div class="group-head">
-            <label class="preset-label">Start from <select id="preset"></select></label>
+            <label class="preset-label" title="Start from a preset"><span class="visually-hidden">Start from</span><select id="preset"></select></label>
           </div>
           <p class="legend" id="tones-legend"></p>
           <div class="matrix">
@@ -138,14 +133,14 @@
           </div>
 
           <fieldset class="subgroup">
-            <legend><h3 id="h-mfg">Manufacturing limits</h3></legend>
-            <div class="row check"><label><input type="checkbox" id="enforce"> Keep details big enough to manufacture</label></div>
+            <legend><h3 id="h-mfg">Minimum sizes</h3></legend>
+            <div class="row check"><label><input type="checkbox" id="enforce"> Enforce</label></div>
             <div class="grid3">
               <label title="Smallest copper detail, in mm">Copper (mm)<input type="number" id="min-cu" min="0" max="2" step="0.01"></label>
               <label title="Smallest mask hole, in mm">Mask hole (mm)<input type="number" id="min-mask" min="0" max="2" step="0.01"></label>
               <label title="Smallest ink detail, in mm">Ink (mm)<input type="number" id="min-silk" min="0" max="2" step="0.01"></label>
             </div>
-            <div class="row check"><label><input type="checkbox" id="clip-silk"> Remove ink that lands on mask holes</label></div>
+            <div class="row check"><label><input type="checkbox" id="clip-silk"> No ink on mask holes</label></div>
           </fieldset>
         </details>
         <ul class="warnings" id="warnings" aria-live="polite" aria-label="Manufacturing notes"></ul>
@@ -155,7 +150,7 @@
         <h2 id="h-board"><span class="step-num" aria-hidden="true">3</span><svg class="i step-i" aria-hidden="true"><use href="#i-board"/></svg>Board &amp; export</h2>
         <div class="grid2">
           <label title="Board width including the margin">Width (mm)<input type="number" id="width" min="10" max="500" step="1"></label>
-          <label title="How many pixels across your picture becomes. More means finer detail and smaller features.">Detail (pixels across)<input type="number" id="grid" min="50" max="2000" step="10"></label>
+          <label title="How many pixels across your picture becomes. More means finer detail and smaller features.">Detail (px)<input type="number" id="grid" min="50" max="2000" step="10"></label>
           <label title="Plain border around the art. At least 0.3 mm so copper stays clear of the cut edge.">Margin (mm)<input type="number" id="margin" min="0.3" max="20" step="0.1"></label>
           <label title="Board thickness. 1.6 mm is standard.">Thickness
             <select id="thickness">
@@ -167,26 +162,22 @@
         <p class="readout" id="board-readout"></p>
         <ul class="warnings" id="board-warnings" aria-live="polite" aria-label="Board notes"></ul>
         <details class="order-guide" id="order-guide">
-          <summary><svg class="i" aria-hidden="true"><use href="#i-order"/></svg>How to order this board</summary>
+          <summary><svg class="i" aria-hidden="true"><use href="#i-order"/></svg>How to order</summary>
           <ol>
-            <li>Download the Gerber zip below.</li>
-            <li>Upload it to a PCB maker’s instant-quote page, for example JLCPCB, PCBWay, OSH Park or Aisler. They read the size from the files.</li>
-            <li>On their order form, choose:
+            <li>Upload the Gerber zip to a PCB maker (JLCPCB, PCBWay, OSH Park, Aisler).</li>
+            <li>Choose:
               <ul class="order-choices" id="order-choices"></ul>
             </li>
-            <li>Small boards usually cost about the price of a lunch for five, plus shipping, and arrive in one to three weeks. Boards over 100 × 100 mm, ENIG and unusual mask colours cost more.</li>
+            <li>Five small boards cost about a lunch and take 1 to 3 weeks.</li>
           </ol>
-          <p class="zip-head">What’s in the zip</p>
-          <ul class="zip-files" id="zip-files"></ul>
         </details>
       </section>
 
       <section class="group about" id="about" aria-labelledby="h-about">
         <details>
           <summary><h2 id="h-about"><svg class="i step-i" aria-hidden="true"><use href="#i-info"/></svg>About PCBArt</h2></summary>
-          <p>PCBArt turns a picture into a printed circuit board you can order. PCB art uses the layers a circuit-board factory already makes as a palette: copper, the coloured solder mask, the bare board and silkscreen ink. PCBArt splits your picture into bands of brightness and gives each band its own stack of layers, so dark areas might become mask over bare board and bright areas exposed gold metal or white ink.</p>
-          <p>Everything runs in your browser, and your picture never leaves your computer. The Gerber zip works with common PCB makers such as JLCPCB, PCBWay, OSH Park and Aisler. There are also KiCad and Eagle files, to combine the art with a real circuit, and a PNG of every layer.</p>
-          <p>The 3D preview shows the board in eight mask colours and two finishes, lit from the front or with a light shining through it from behind. Backlit boards were the original idea behind this project, first shown on Hackaday in 2016.</p>
+          <p>PCB art paints with what a board factory already makes: copper, coloured solder mask, bare board and silkscreen ink. PCBArt splits your picture into bands of brightness and gives each band its own stack of those layers.</p>
+          <p>It runs in your browser. Your picture never leaves your computer.</p>
           <ul class="about-links">
             <li><a href="https://github.com/alongruss/PCBArt_Eagle" rel="noopener">Source code on GitHub</a></li>
             <li><a href="https://www.gnu.org/licenses/gpl-3.0.html" rel="noopener">Free software under the GPL-3.0 licence</a></li>
@@ -197,14 +188,13 @@
 
       <div class="export-dock" role="group" aria-labelledby="h-export">
         <h3 id="h-export" class="visually-hidden">Export</h3>
-        <button class="btn primary wide" id="exp-gerber" type="button" disabled aria-describedby="export-spec gerber-note"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Download Gerber .zip</button>
+        <button class="btn primary wide" id="exp-gerber" type="button" disabled aria-describedby="export-spec"><svg class="i" aria-hidden="true"><use href="#i-download"/></svg>Download Gerber .zip</button>
         <p class="export-spec num" id="export-spec"></p>
-        <p class="hint" id="gerber-note"><span class="note-text">Upload this zip to a PCB maker to order the board.</span> <a href="#order-guide" id="order-link">How to order</a></p>
         <div class="other-exports">
-          <span class="hint">Other formats</span>
           <button class="btn small" id="exp-kicad" type="button" disabled title="KiCad 8 or later board file (.kicad_pcb)"><svg class="i" aria-hidden="true"><use href="#i-file"/></svg>KiCad</button>
-          <button class="btn small" id="exp-eagle" type="button" disabled title="Legacy Eagle board for Fusion Electronics. For KiCad, use the KiCad file."><svg class="i" aria-hidden="true"><use href="#i-file"/></svg>Eagle .brd</button>
-          <button class="btn small ghost" id="exp-png" type="button" disabled title="Each layer as a PNG, plus the 2D and 3D previews, in a zip"><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg>PNG layers</button>
+          <button class="btn small" id="exp-eagle" type="button" disabled title="Legacy Eagle board for Fusion Electronics. For KiCad, use the KiCad file."><svg class="i" aria-hidden="true"><use href="#i-file"/></svg>Eagle</button>
+          <button class="btn small ghost" id="exp-png" type="button" disabled title="Each layer as a PNG, plus the 2D and 3D previews, in a zip"><svg class="i" aria-hidden="true"><use href="#i-layers"/></svg>PNG</button>
+          <a class="order-link" href="#order-guide" id="order-link"><svg class="i" aria-hidden="true"><use href="#i-order"/></svg>How to order</a>
         </div>
       </div>
     </div>
@@ -214,26 +204,26 @@
       <div class="view-bar" role="group" aria-labelledby="vb-title">
         <span class="vb-title" id="vb-title">Preview</span>
         <div class="seg" role="radiogroup" aria-label="Lighting">
-          <button type="button" role="radio" aria-checked="true" data-mode="front" title="Light falls on the board, as on a desk or wall"><svg class="i" aria-hidden="true"><use href="#i-front"/></svg>Front-lit</button>
-          <button type="button" role="radio" aria-checked="false" data-mode="backlit" title="A light behind the board shines through it"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg>Backlit</button>
+          <button type="button" role="radio" aria-checked="true" data-mode="front" title="Front-lit: light falls on the board"><svg class="i" aria-hidden="true"><use href="#i-front"/></svg><span class="visually-hidden">Front-lit</span></button>
+          <button type="button" role="radio" aria-checked="false" data-mode="backlit" title="Backlit: a light behind the board shines through"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg><span class="visually-hidden">Backlit</span></button>
         </div>
-        <label>Mask <select id="mask" aria-describedby="vb-note"></select></label>
-        <label>Finish <select id="finish" aria-describedby="vb-note"></select></label>
+        <label title="Mask colour"><svg class="i" aria-hidden="true"><use href="#i-hole"/></svg><span class="visually-hidden">Mask</span><select id="mask" aria-describedby="vb-note"></select></label>
+        <label title="Surface finish"><svg class="i" aria-hidden="true"><use href="#i-pad"/></svg><span class="visually-hidden">Finish</span><select id="finish" aria-describedby="vb-note"></select></label>
         <label class="light" title="Height of the light"><svg class="i" aria-hidden="true"><use href="#i-light"/></svg><span class="visually-hidden">Light height</span><input type="range" id="light" min="5" max="90" step="1"></label>
         <button class="btn small icon-only" id="flip" type="button" aria-pressed="false" title="Flip the board to see its back"><svg class="i" aria-hidden="true"><use href="#i-flip"/></svg><span class="visually-hidden">Flip board</span></button>
         <button class="btn small ghost icon-only" id="reset-view" type="button" title="Reset the view"><svg class="i" aria-hidden="true"><use href="#i-reset"/></svg><span class="visually-hidden">Reset view</span></button>
       </div>
-      <p class="vb-note" id="vb-note">Mask colour and finish are preview only: you choose them when you order.</p>
+      <p class="vb-note" id="vb-note" title="Mask colour and finish are preview only: you choose them when you order."><svg class="i" aria-hidden="true"><use href="#i-info"/></svg><span aria-hidden="true">Preview colours</span><span class="visually-hidden">Mask colour and finish are preview only: you choose them when you order.</span></p>
       <div class="side-tag" id="side-tag" aria-live="polite">Top</div>
       <p class="gesture-hint touch-only" aria-hidden="true">Use two fingers to turn the board</p>
       <div class="empty" id="empty">
-        <p><strong>No image yet.</strong> Use <em>Open image</em> or <em>Use demo</em>.</p>
+        <p><svg class="i" aria-hidden="true"><use href="#i-image"/></svg>No image yet</p>
       </div>
     </section>
 
     <section class="strip" aria-label="Layers">
-      <figure><canvas id="c-source" role="img" aria-label="Your picture in grey"></canvas><figcaption>Source</figcaption></figure>
-      <figure><canvas id="c-result" role="img" aria-label="Flat preview of the board"></canvas><figcaption>Result (2D)</figcaption></figure>
+      <figure><canvas id="c-source" role="img" aria-label="Your picture in grey"></canvas><figcaption><svg class="i" aria-hidden="true"><use href="#i-image"/></svg>Source</figcaption></figure>
+      <figure><canvas id="c-result" role="img" aria-label="Flat preview of the board"></canvas><figcaption><svg class="i" aria-hidden="true"><use href="#i-look"/></svg>2D</figcaption></figure>
       <div class="layer-thumbs" id="layer-thumbs"></div>
     </section>
   </main>

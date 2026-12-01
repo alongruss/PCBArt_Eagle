@@ -52,7 +52,7 @@ export function createPreview(container, opts = {}) {
   container.appendChild(canvas);
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#17191d');
+  scene.background = new THREE.Color('#050606');
   const pmrem = new THREE.PMREMGenerator(renderer);
   const roomScene = new RoomEnvironment();
   let envTarget = null;
