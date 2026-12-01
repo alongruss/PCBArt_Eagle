@@ -169,8 +169,6 @@ input[type="number"], select {
   background: var(--panel-2); color: var(--ink); font-size: 13px;
 }
 .group-head select { width: auto; }
-input[type="range"] { accent-color: var(--accent); }
-input[type="checkbox"] { accent-color: var(--accent); }
 .readout { margin: 10px 0 0; font-family: var(--mono); font-size: 12px; color: var(--ink-2); }
 
 /* step 1 errors */
@@ -270,8 +268,6 @@ input[type="checkbox"] { accent-color: var(--accent); }
   .seg button { min-height: 42px; }
   .flow a { min-height: 40px; }
   .row.check label { min-height: 40px; display: inline-flex; align-items: center; gap: 6px; }
-  .row.check input[type="checkbox"] { width: 20px; height: 20px; }
-  input[type="range"] { min-height: 32px; }
   .matrix { --cell: clamp(28px, 9.5cqw, 36px); }
   .cell { height: 40px; }
   /* narrow panel: name and band, then a full-width slider, then the cells */
@@ -318,7 +314,6 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .view-bar .btn { background: var(--viewer-ctl); color: var(--viewer-ink); border-color: var(--viewer-line); }
 .view-bar .btn:hover:not(:disabled) { border-color: var(--viewer-ink-2); }
 .view-bar .btn.ghost { background: transparent; }
-.view-bar input[type="range"] { accent-color: var(--viewer-on); }
 .view-bar .light input { width: 90px; }
 .seg { display: inline-flex; border: 1px solid var(--viewer-line); border-radius: 6px; }
 .seg button { appearance: none; border: 0; background: transparent; color: var(--viewer-ink-2); padding: 5px 10px; font: inherit; cursor: pointer; }
@@ -565,3 +560,58 @@ input[type="number"], select { box-shadow: inset 0 1px 0 var(--edge-mask); } /* 
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .strip figure { position: relative; }
 .vb-title { display: none; }
+
+/* ---- sliders: a copper trace that runs up to a via (annular ring, drilled hole) ---- */
+input[type="range"] {
+  --tk: 3px; --th: 15px; --ring-w: 4px;
+  --track: var(--trace-off); --fill-c: var(--trace); --ring: var(--finish); --hole: var(--panel); --via-edge: var(--edge-fr4);
+  -webkit-appearance: none; appearance: none; height: 18px; margin: 0; padding: 0; background: transparent; cursor: pointer;
+}
+input[type="range"]::-webkit-slider-runnable-track {
+  height: var(--tk); border-radius: 0;
+  background: linear-gradient(to right, var(--fill-c) var(--fill, 50%), var(--track) var(--fill, 50%));
+}
+input[type="range"]::-moz-range-track { height: var(--tk); background: var(--track); }
+input[type="range"]::-moz-range-progress { height: var(--tk); background: var(--fill-c); }
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: var(--th); height: var(--th); margin-top: calc((var(--tk) - var(--th)) / 2);
+  border: 0; border-radius: 50%; background: var(--hole); box-shadow: inset 0 0 0 var(--ring-w) var(--ring), 1px 1px 0 var(--via-edge);
+}
+input[type="range"]::-moz-range-thumb {
+  width: var(--th); height: var(--th); border: 0; border-radius: 50%;
+  background: var(--hole); box-shadow: inset 0 0 0 var(--ring-w) var(--ring), 1px 1px 0 var(--via-edge);
+}
+input[type="range"]:hover, input[type="range"]:active { --ring-w: calc(var(--th) / 2 - 2px); }
+input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+input[type="range"]:disabled { cursor: default; --ring: var(--ctl-line); --fill-c: var(--ctl-line); }
+.tone .th { --tk: 2px; --th: 11px; --ring-w: 3px; height: 15px; }
+.view-bar input[type="range"] { --track: var(--viewer-sep); --hole: var(--viewer-bar-solid); --via-edge: var(--edge-dark); }
+.view-bar input[type="range"]:focus-visible { outline-color: var(--viewer-focus); }
+@media (pointer: coarse) {
+  input[type="range"] { --th: 22px; --ring-w: 6px; min-height: 32px; }
+  .tone .th { --th: 20px; --ring-w: 5px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  input[type="range"]::-webkit-slider-thumb { transition: box-shadow .12s; }
+}
+
+/* ---- checkboxes: an empty pad that gets plated (finish colour) when ticked ---- */
+.row.check label { display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+.row.check input[type="checkbox"] {
+  -webkit-appearance: none; appearance: none; flex: none; width: 16px; height: 16px; margin: 0;
+  border: 1.5px solid var(--ctl-line); border-radius: 3px; background: var(--panel-2);
+  box-shadow: inset 1px 1px 0 var(--edge-mask); cursor: pointer;
+}
+.row.check input[type="checkbox"]:hover { border-color: var(--ink-2); }
+.row.check input[type="checkbox"]:checked {
+  border-color: var(--cu-edge); box-shadow: 1px 1px 0 var(--edge-fr4);
+  background: var(--finish) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='%231d1a12' stroke-width='3.4' stroke-linecap='square'/%3E%3C/svg%3E") center / 12px no-repeat;
+}
+.row.check input[type="checkbox"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@supports (corner-shape: bevel) {
+  .row.check input[type="checkbox"] { corner-shape: bevel; border-radius: 5px 1px 2px 1px; }
+}
+@media (pointer: coarse) {
+  .row.check input[type="checkbox"] { width: 22px; height: 22px; }
+  .row.check input[type="checkbox"]:checked { background-size: 16px; }
+}

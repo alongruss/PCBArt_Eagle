@@ -77,6 +77,13 @@ function icon(name, cls = '') {
   svg.append(use);
   return svg;
 }
+/** Sliders draw their copper trace up to the thumb; the filled length is a CSS variable. */
+function syncRange(el) {
+  const min = Number(el.min || 0), max = Number(el.max || 100);
+  el.style.setProperty('--fill', `${((Number(el.value) - min) / (max - min || 1)) * 100}%`);
+}
+document.addEventListener('input', (e) => { if (e.target.type === 'range') syncRange(e.target); });
+
 const setIcon = (svg, name) => svg.querySelector('use').setAttribute('href', `#i-${name}`);
 
 function setStatus(msg, kind = '') {
@@ -488,6 +495,7 @@ function updateBands() {
     row.querySelector('.band').textContent = b.text;
     row.setAttribute('aria-label', `Tone ${k + 1}, ${toneName(t.bits)}, brightness ${b.hi < b.lo ? 'empty' : `${b.lo} to ${b.hi}`}`);
     const range = row.querySelector('input[type="range"]');
+    if (range) syncRange(range);
     if (range) range.setAttribute('aria-valuetext', b.hi < b.lo ? `${range.value}: tone ${k + 1} is empty` : `${range.value}: tone ${k + 1} covers ${b.lo} to ${b.hi}`);
   });
 }
@@ -519,6 +527,7 @@ function renderTones() {
     const slider = li.querySelector('input[type="range"]');
     if (slider) {
       slider.value = String(p.thresholds[k]);
+      syncRange(slider);
       slider.addEventListener('input', () => {
         const min = k > 0 ? p.thresholds[k - 1] : 1;
         const max = k < n - 2 ? p.thresholds[k + 1] : 255;
@@ -682,6 +691,7 @@ function setView(patch) {
   $('mask').value = state.view.mask;
   $('finish').value = state.view.finish;
   $('light').value = state.view.light;
+  syncRange($('light'));
   // Selected things take the colour of the chosen surface finish (gold or silver), like exposed pads.
   document.documentElement.dataset.finish = state.view.finish;
   preview.setView(state.view);
@@ -1000,6 +1010,7 @@ function init() {
   $('invert').checked = p.invert;
   $('dither').checked = p.dither;
   $('gamma').value = p.gamma;
+  syncRange($('gamma'));
   $('gamma-out').textContent = Number(p.gamma).toFixed(2);
   $('thickness').value = p.thicknessMm.toFixed(1);
   $('enforce').checked = p.enforceMin;
